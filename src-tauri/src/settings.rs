@@ -47,9 +47,9 @@ const MAX_PERSONA_MEMORIES: usize = 16;
 const MAX_PERSONA_MEMORY: usize = 240;
 const MAX_PERSONA_STYLE: usize = 400;
 const MAX_PERSONA_USER_NAME: usize = 64;
-/// Longest reply a character may request. The engine additionally caps a
-/// reply at half the context window, so the prompt always has room.
-pub const MAX_REPLY_TOKENS: u32 = 2048;
+/// Longest reply a character or setting may request. The engine bounds each
+/// turn to whatever space remains in the active context window after the prompt.
+pub const MAX_REPLY_TOKENS: u32 = 8192;
 /// Bounds for a hand-picked context window. The floor keeps room for a
 /// system prompt and a reply; the ceiling keeps memory use sane.
 const MIN_CONTEXT_SIZE: u32 = 2048;
@@ -275,6 +275,13 @@ pub fn patch(app: &AppHandle, patch: Map<String, Value>) -> Result<Settings, Str
     Ok(next)
 }
 
+/// Whether a settings change must also empty the prompt cache: it turned
+/// chat history off. Only a patch that names `save_history` counts, so other
+/// changes made while history is off do not clear it again and again.
+pub fn drops_prompt_cache(patch_touches_history: bool, next: &Settings) -> bool {
+    patch_touches_history && !next.save_history
+}
+
 /// Replace everything except the user's characters and last model with
 /// defaults.
 pub fn reset(app: &AppHandle) -> Result<Settings, String> {
@@ -408,6 +415,15 @@ mod tests {
         assert_eq!(a.created_at, None);
         assert_eq!(s.custom_characters[1].accent_color.as_deref(), Some("#112233"));
         assert_eq!(s.active_character_id, None);
+    }
+
+    #[test]
+    fn turning_history_off_clears_the_prompt_cache() {
+        let off = Settings { save_history: false, ..Settings::default() };
+        assert!(drops_prompt_cache(true, &off));
+        // Turning it on, or changing something else, leaves the cache alone.
+        assert!(!drops_prompt_cache(true, &Settings::default()));
+        assert!(!drops_prompt_cache(false, &off));
     }
 
     #[test]

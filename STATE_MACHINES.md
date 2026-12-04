@@ -46,12 +46,22 @@ stateDiagram-v2
   InUse --> InUse: checkin(other ticket), stale copy dropped
   InUse --> Empty: lost(ticket), reply task panicked
   Ready --> Empty: clear (unload / delete / before a load)
-  InUse --> Empty: clear (cancels the reply)
+  InUse --> Releasing: clear (cancels the reply)
+  Releasing --> Empty: checkin(same ticket), weights freed
+  Releasing --> Empty: lost(same ticket)
+  Releasing --> Ready: set_ready (load gave up waiting)
 ```
 
 - **`ModelOps`** (`state.rs`) is a fair `tokio::sync::Mutex<()>`, held across
   `load_model`, `unload_model` and `delete_model`. The slot is `Empty` while a
   load reads its file. **Lock order: `ModelOps`, then `SharedState`.**
+- `Releasing { ticket }`: unloaded while a reply had the model out. Nothing
+  is active and `checkout` says `NoModel`, but the weights are still in
+  memory until the cancelled reply returns them. `load_model` and
+  `delete_model` call `state::wait_for_release` after `clear`, which waits on
+  `MODEL_RETURNED` (woken by `return_model` / `model_lost`) and gives up
+  after 30 s. `return_model` frees a stale copy under the state lock, so a
+  waiter never sees `Empty` while those weights are still held.
 - Guarantees: two models are never in memory at once; the model asked for
   last is the one that ends up loaded; an unload during a load is not undone
   by the load finishing; a file is never deleted mid-load; a reply that
@@ -100,7 +110,7 @@ stateDiagram-v2
   downloading --> failed: NATIVE Failed / REJECTED
   verifying --> finished: NATIVE Finished
   verifying --> failed: NATIVE Failed
-  paused --> checking: START (resume) / WIFI_BACK (wifi-lost only)
+  paused --> checking: START (resume) / WIFI_BACK (wifi-lost, wifi-blocked)
   failed --> checking: START (retry)
   checking --> [*]: CANCEL
   downloading --> [*]: CANCEL
@@ -111,6 +121,19 @@ stateDiagram-v2
 
 - `START` or `WIFI_BACK` during `pausing` sets `resume`: the download
   restarts once the transfer has stopped, instead of the request being lost.
+- `WIFI_BACK` is sent when WiFi returns or the WiFi-only rule is turned off.
+  It restarts a download paused for lost WiFi and one the rule blocked
+  before it began; the pages also offer a plain Resume next to "Use this
+  connection".
+- `pausing` records `from` (`downloading` or `verifying`). A `Failed` event
+  while pausing for lost WiFi becomes a WiFi-lost pause only when it broke
+  the transfer; a failure while verifying is a real failure. A file that
+  failed verification is deleted, so its bytes reset to 0, as do a new
+  download's after a finished one.
+- A pause sent before the backend registered the transfer is lost there:
+  on `Started` or `Progress` while `pausing`, the provider sends it again,
+  once per attempt. The provider re-checks WiFi right before the native
+  call, so WiFi dropping during the checks pauses instead of failing.
 - `attempt` numbers are unique across the session. The pre-flight checks and
   every native event carry theirs, so a cancelled or superseded attempt can
   never move a newer one. A native download that starts after its entry was
@@ -156,6 +179,9 @@ stateDiagram-v2
   queue empties. `nextQueued(state, modelLoading)` says what to send now.
 - `isGenerating(turn)` means a reply is under way and Stop applies;
   `isBusy(turn)` means a new turn must wait or queue.
+- Stop while sources are read (`gathering`): `handleStop` puts the chat back
+  at once (the run's `restore`). The run, when its sources arrive, sees it is
+  no longer current and touches nothing, since a newer turn may be under way.
 - Stop before the backend starts the reply: `chatService.runInference` takes
   an `AbortSignal` that ends its busy-retry wait, and ChatPage re-sends the
   stop on the reply's first event if the turn is already `stopping`.
@@ -181,8 +207,12 @@ stateDiagram-v2
 ```
 
 `useTestRun()` exposes `running`, `text`, `error`, `start`, `stop`, `reset`.
-Events from any run but the current one are dropped. The run is stopped if
-the page closes.
+Events from any run but the current one are dropped. The side effects live
+in `createTestRunner` (same file, tested with a fake model): each run has an
+`AbortSignal`, so Stop also ends a wait for a busy model, and a reply that
+only started after its Stop (the stop found nothing to stop) is stopped again
+on its first event. The run is stopped if the page closes, whether it was
+running or already stopping.
 
 ## M5: Download hand-off
 

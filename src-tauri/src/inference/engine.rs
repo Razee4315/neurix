@@ -39,7 +39,11 @@ const PROMPT_BATCH: usize = 128;
 const CONTEXT_MARGIN: usize = 16;
 /// Extra reply budget when the model reasons before answering, so thinking
 /// does not use up the whole reply.
-const REASONING_BUDGET: u32 = 1024;
+const REASONING_BUDGET: u32 = 2048;
+/// Minimum reply tokens required when continuing an existing reply
+/// (`assistant_prefix`), so long partial generations can finish using the
+/// remaining context instead of failing prompt-fit checks.
+const MIN_CONTINUE_RESERVE: usize = 128;
 /// Snapshots kept per conversation (see [`Checkpoint`]). One is taken per
 /// turn; a few are kept so editing a recent message can still rewind.
 const MAX_CHECKPOINTS: usize = 4;
@@ -142,6 +146,24 @@ const PROMPT_STATE_TEMP: &str = "prompt_state.bin.tmp";
 const PROMPT_META_TEMP: &str = "prompt_state.meta.json.tmp";
 // Serializes cache access and invalidates writes from replies begun before a clear.
 static PROMPT_CACHE_EPOCH: Mutex<u64> = Mutex::new(0);
+/// New conversation tokens needed before the prompt cache is written again.
+/// A write dumps the whole context state (tens to hundreds of MB on a long
+/// chat), so it is not worth repeating for every short follow-up.
+const PROMPT_CACHE_MIN_GROWTH: usize = 512;
+
+/// The conversation prefix last written to the prompt cache, and the cache
+/// epoch it was written under (a clear bumps the epoch and empties the disk).
+struct SavedPrompt {
+    epoch: u64,
+    prefix: Vec<LlamaToken>,
+}
+
+/// Whether writing `stable` to the prompt cache is worth its cost, given
+/// what is already on disk: only once it holds at least
+/// [`PROMPT_CACHE_MIN_GROWTH`] tokens the disk copy does not.
+fn worth_saving(on_disk: &[LlamaToken], stable: &[LlamaToken]) -> bool {
+    stable.len().saturating_sub(common_prefix(on_disk, stable)) >= PROMPT_CACHE_MIN_GROWTH
+}
 
 pub fn prompt_cache_epoch() -> Option<u64> {
     PROMPT_CACHE_EPOCH.try_lock().ok().map(|epoch| *epoch)
@@ -239,6 +261,8 @@ pub struct LoadedModel {
     checkpointing: bool,
     /// Snapshots along `cached`, oldest (smallest `pos`) first.
     checkpoints: Vec<Checkpoint>,
+    /// What the prompt cache on disk holds, as far as this model knows.
+    saved_prompt: Option<SavedPrompt>,
 }
 
 /// llama.cpp writes its log to stderr, which nobody sees on a phone. Forward
@@ -398,14 +422,30 @@ pub fn load_model_from_disk(
         trim: None,
         checkpointing,
         checkpoints: Vec::new(),
+        saved_prompt: None,
     })
 }
 
-/// A cheap, stable fingerprint of a conversation: its first user message.
-fn conversation_key(history: &[(String, String)], user_message: &str) -> u64 {
+/// A cheap, stable fingerprint of a conversation: its instructions and its
+/// first exchange. The first user message alone is not enough: many chats
+/// open with the same "hi", and one chat's cut must not drop another's
+/// history. Before the first reply there is no history to cut, so the
+/// message being sent stands in.
+fn conversation_key(
+    system_prompt: &str,
+    history: &[(String, String)],
+    user_message: &str,
+) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    history.first().map(|(user, _)| user.as_str()).unwrap_or(user_message).hash(&mut hasher);
+    system_prompt.hash(&mut hasher);
+    match history.first() {
+        Some((user, assistant)) => {
+            user.hash(&mut hasher);
+            assistant.hash(&mut hasher);
+        }
+        None => user_message.hash(&mut hasher),
+    }
     hasher.finish()
 }
 
@@ -471,28 +511,43 @@ impl LoadedModel {
             return;
         }
         match self.session.ctx.state_load_file(dir.join(PROMPT_STATE), self.context_length) {
-            Ok(tokens) if matches(&tokens) => self.cached = tokens,
+            Ok(tokens) if matches(&tokens) => {
+                self.cached = tokens;
+                self.saved_prompt = Some(SavedPrompt {
+                    epoch,
+                    prefix: meta.prefix.iter().map(|&token| LlamaToken(token)).collect(),
+                });
+            }
             _ => self.reset_context(),
         }
     }
 
-    fn save_prompt_cache(&self, stable_len: usize, epoch: u64, cancel: &CancellationToken) {
+    fn save_prompt_cache(&mut self, stable_len: usize, epoch: u64, cancel: &CancellationToken) {
         let Some(dir) = self.cache_dir.as_ref() else { return };
         let Ok(current) = PROMPT_CACHE_EPOCH.lock() else { return };
         if *current != epoch || cancel.is_cancelled() || stable_len == 0 {
             return;
         }
+        let stable = &self.cached[..stable_len];
+        let on_disk: &[LlamaToken] = match &self.saved_prompt {
+            Some(saved) if saved.epoch == epoch => saved.prefix.as_slice(),
+            _ => &[],
+        };
+        if !worth_saving(on_disk, stable) {
+            return;
+        }
         let meta = PromptCacheMeta {
             key: self.prompt_cache_key(),
-            prefix: self.cached[..stable_len].iter().map(|token| token.0).collect(),
+            prefix: stable.iter().map(|token| token.0).collect(),
         };
         let state_temp = dir.join(PROMPT_STATE_TEMP);
         let meta_temp = dir.join(PROMPT_META_TEMP);
-        let write = || -> io::Result<()> {
+        // `Ok(false)` when the user cancelled part-way and nothing was replaced.
+        let write = || -> io::Result<bool> {
             fs::create_dir_all(dir)?;
             self.session.ctx.state_save_file(&state_temp, &self.cached).map_err(io::Error::other)?;
             if cancel.is_cancelled() {
-                return Ok(());
+                return Ok(false);
             }
             fs::write(&meta_temp, serde_json::to_vec(&meta)?)?;
             let meta_path = dir.join(PROMPT_META);
@@ -502,11 +557,16 @@ impl LoadedModel {
                 Err(err) => return Err(err),
             }
             fs::rename(&state_temp, dir.join(PROMPT_STATE))?;
-            fs::rename(&meta_temp, meta_path)
+            fs::rename(&meta_temp, meta_path)?;
+            Ok(true)
         };
-        let _ = write();
+        let written = matches!(write(), Ok(true));
         let _ = fs::remove_file(state_temp);
         let _ = fs::remove_file(meta_temp);
+        if written {
+            let prefix = self.cached[..stable_len].to_vec();
+            self.saved_prompt = Some(SavedPrompt { epoch, prefix });
+        }
     }
 
     /// Whether this model can be asked to reason before answering.
@@ -585,7 +645,7 @@ impl LoadedModel {
         max_tokens: usize,
     ) -> Result<(Prompt, usize), String> {
         let budget = self.context_length.saturating_sub(max_tokens + CONTEXT_MARGIN);
-        let key = conversation_key(&request.history, &request.user_message);
+        let key = conversation_key(&request.system_prompt, &request.history, &request.user_message);
 
         // Start from the cut made on an earlier turn of this conversation.
         let mut dropped = TrimState::carried(self.trim.as_ref(), key, request.history.len());
@@ -784,20 +844,36 @@ impl LoadedModel {
         cache_epoch: Option<u64>,
     ) -> Result<GenerationStats, String> {
         let cache_epoch = cache_epoch.filter(|_| !self.checkpointing && self.cache_dir.is_some());
-        let mut max_tokens = request.max_tokens.max(16);
-        if request.enable_thinking && self.supports_thinking_switch() {
-            max_tokens += REASONING_BUDGET;
-        }
-        // Never let the reply budget swallow the whole context window.
-        let max_tokens = (max_tokens as usize).min(self.context_length / 2);
+        let requested_max = request.max_tokens.max(16) as usize;
+        let reserve = reply_reserve(
+            self.context_length,
+            requested_max,
+            request.enable_thinking && self.supports_thinking_switch(),
+            request.assistant_prefix.is_some(),
+        );
 
-        let (prompt, dropped) = self.fit_prompt(request, max_tokens)?;
+        let (prompt, dropped) = self.fit_prompt(request, reserve)?;
         if dropped > 0 {
             emit(InferenceEvent::ContextTrimmed { pairs_dropped: dropped });
         }
         if prompt.tokens.is_empty() {
             return Err("The prompt is empty.".to_string());
         }
+
+        let opens_reasoning = stream::prompt_opens_reasoning(&prompt.text);
+        let reasoning_extra = if (request.enable_thinking && self.supports_thinking_switch())
+            || opens_reasoning
+        {
+            REASONING_BUDGET as usize
+        } else {
+            0
+        };
+        let max_tokens = effective_reply_budget(
+            self.context_length,
+            prompt.tokens.len(),
+            requested_max,
+            reasoning_extra,
+        );
 
         let prompt_started = Instant::now();
         let mut stats = GenerationStats { prompt_tokens: prompt.tokens.len(), ..Default::default() };
@@ -824,7 +900,13 @@ impl LoadedModel {
         let mut sampler = self.sampler(request);
         let mut batch = LlamaBatch::new(1, 1);
         let mut assembler = Utf8Assembler::default();
-        let mut filter = ReplyFilter::new(stream::prompt_opens_reasoning(&prompt.text));
+        // A continuation picks up mid-answer: the space or line break it
+        // starts with is part of the reply, not padding to trim.
+        let mut filter = if request.assistant_prefix.is_some() {
+            ReplyFilter::continuing()
+        } else {
+            ReplyFilter::new(opens_reasoning)
+        };
         let mut chunks: Vec<Chunk> = Vec::new();
         let mut generated: Vec<i32> = Vec::with_capacity(max_tokens);
         let mut answer_tokens = 0usize;
@@ -893,11 +975,6 @@ impl LoadedModel {
             stop_reason
         );
 
-        if let Some(epoch) = cache_epoch {
-            if !self.checkpointing && stop_reason != StopReason::Cancelled {
-                self.save_prompt_cache(prompt.stable_len, epoch, cancel);
-            }
-        }
         emit(InferenceEvent::GenerationComplete {
             total_tokens: stats.generated_tokens,
             duration_ms: stats.generation_ms,
@@ -906,8 +983,56 @@ impl LoadedModel {
             cached_tokens: stats.cached_tokens,
             prompt_ms: stats.prompt_ms,
         });
+        // After the UI has the whole reply: dumping the context state can
+        // take seconds on a long chat, and nobody should wait on it.
+        if let Some(epoch) = cache_epoch {
+            if !self.checkpointing && stop_reason != StopReason::Cancelled {
+                self.save_prompt_cache(prompt.stable_len, epoch, cancel);
+            }
+        }
         Ok(stats)
     }
+}
+
+/// How many tokens to keep free for the reply while trimming history.
+/// Normal turns reserve up to half the context window; continuations only
+/// require a small minimum so long partial replies can finish using the
+/// remaining context instead of failing prompt-fit checks.
+fn prompt_reserve(context_length: usize, requested_max: usize, is_continuation: bool) -> usize {
+    let half = context_length / 2;
+    if is_continuation {
+        requested_max.min(MIN_CONTINUE_RESERVE).min(half)
+    } else {
+        requested_max.min(half)
+    }
+}
+
+/// Effective generation cap once the prompt has been fitted. Allows a short
+/// prompt to use the remaining context window up to the requested reply +
+/// reasoning budget instead of being artificially halved.
+fn effective_reply_budget(
+    context_length: usize,
+    prompt_tokens: usize,
+    requested_max: usize,
+    reasoning_extra: usize,
+) -> usize {
+    let desired = requested_max.saturating_add(reasoning_extra);
+    let available = context_length.saturating_sub(prompt_tokens + CONTEXT_MARGIN);
+    desired.min(available).max(1)
+}
+
+/// The reserve while trimming, counting the reasoning budget when the model
+/// was asked to think. Reserving only the reply limit let a long chat fill
+/// the window and leave a thinking model just that limit to think and answer
+/// in (512 tokens on a phone).
+fn reply_reserve(
+    context_length: usize,
+    requested_max: usize,
+    thinking: bool,
+    is_continuation: bool,
+) -> usize {
+    let extra = if thinking { REASONING_BUDGET as usize } else { 0 };
+    prompt_reserve(context_length, requested_max.saturating_add(extra), is_continuation)
 }
 
 #[cfg(test)]
@@ -915,17 +1040,64 @@ mod tests {
     use super::*;
 
     #[test]
-    fn conversations_are_keyed_by_their_first_message() {
+    fn conversations_are_keyed_by_their_first_exchange() {
         let first = vec![("hello".to_string(), "hi".to_string())];
         let longer = vec![
             ("hello".to_string(), "hi".to_string()),
             ("more".to_string(), "sure".to_string()),
         ];
-        assert_eq!(conversation_key(&first, "x"), conversation_key(&longer, "y"));
-        assert_ne!(conversation_key(&first, "x"), conversation_key(&[], "x"));
-        // A brand-new chat is keyed by the message being sent, which becomes
-        // the first history entry on the next turn.
-        assert_eq!(conversation_key(&[], "hello"), conversation_key(&first, "next"));
+        // Later turns of one chat share a key.
+        assert_eq!(conversation_key("sys", &first, "x"), conversation_key("sys", &longer, "y"));
+        assert_ne!(conversation_key("sys", &first, "x"), conversation_key("sys", &[], "x"));
+    }
+
+    #[test]
+    fn chats_that_open_with_the_same_message_do_not_share_a_cut() {
+        let a = vec![("hi".to_string(), "Hello! How can I help?".to_string())];
+        let b = vec![("hi".to_string(), "Hi there.".to_string())];
+        assert_ne!(conversation_key("sys", &a, "x"), conversation_key("sys", &b, "x"));
+        // Nor do the same words spoken to a different character.
+        assert_ne!(conversation_key("sys", &a, "x"), conversation_key("other", &a, "x"));
+
+        // Chat A was cut; chat B opens with the same "hi" and has as many
+        // exchanges, but must start uncut.
+        let state =
+            TrimState { conversation: conversation_key("sys", &a, "x"), dropped: 10, seen: 30 };
+        assert_eq!(TrimState::carried(Some(&state), conversation_key("sys", &b, "y"), 31), 0);
+    }
+
+    #[test]
+    fn a_long_chat_still_leaves_a_thinking_model_room_to_think() {
+        // Phone defaults: a 4096 context and a 512-token reply, Think on.
+        let ctx = 4096;
+        let reserve = reply_reserve(ctx, 512, true, false);
+        // The largest prompt fit_prompt accepts with that reserve.
+        let largest_prompt = ctx - reserve - CONTEXT_MARGIN;
+        let budget = effective_reply_budget(ctx, largest_prompt, 512, REASONING_BUDGET as usize);
+        // 1.1.0 gave 1536 (512 + 1024); reserving only the reply gave 512.
+        assert!(budget >= 2048, "reply budget {budget}");
+
+        // Without thinking nothing changes, and continuations stay small.
+        assert_eq!(reply_reserve(ctx, 512, false, false), 512);
+        assert_eq!(reply_reserve(ctx, 512, true, true), MIN_CONTINUE_RESERVE);
+    }
+
+    #[test]
+    fn the_prompt_cache_is_rewritten_only_after_real_growth() {
+        let t = |n: usize, offset: i32| {
+            (0..n as i32).map(|i| LlamaToken(i + offset)).collect::<Vec<_>>()
+        };
+        let saved = t(1000, 0);
+        // A short follow-up of the same chat: not worth a full state dump.
+        assert!(!worth_saving(&saved, &t(1300, 0)));
+        assert!(worth_saving(&saved, &t(1000 + PROMPT_CACHE_MIN_GROWTH, 0)));
+        // Nothing on disk yet: a short chat is cheap to re-read anyway.
+        assert!(!worth_saving(&[], &t(100, 0)));
+        assert!(worth_saving(&[], &t(PROMPT_CACHE_MIN_GROWTH, 0)));
+        // A different chat of any real length replaces what is on disk.
+        assert!(worth_saving(&saved, &t(600, 5000)));
+        // Messages deleted from the end: the disk copy already covers it.
+        assert!(!worth_saving(&saved, &t(400, 0)));
     }
 
     /// Collects what a generation streamed.
@@ -1138,5 +1310,18 @@ mod tests {
         assert_eq!(common_prefix(&t(&[1, 2, 3]), &t(&[1, 2, 4, 5])), 2);
         assert_eq!(common_prefix(&t(&[]), &t(&[1])), 0);
         assert_eq!(common_prefix(&t(&[1, 2]), &t(&[1, 2])), 2);
+    }
+
+    #[test]
+    fn reply_budget_uses_remaining_context_and_allows_continuations() {
+        // A short prompt on an 8k context can use more than half the window.
+        assert_eq!(prompt_reserve(8192, 4096, false), 4096);
+        assert_eq!(effective_reply_budget(8192, 200, 4096, 2048), 6144);
+        assert_eq!(effective_reply_budget(8192, 200, 8192, 0), 8192 - 200 - CONTEXT_MARGIN);
+
+        // Continuing a long partial reply only reserves MIN_CONTINUE_RESERVE so
+        // fit_prompt does not reject it while plenty of context remains.
+        assert_eq!(prompt_reserve(8192, 4096, true), MIN_CONTINUE_RESERVE);
+        assert_eq!(effective_reply_budget(8192, 4500, 4096, 0), 8192 - 4500 - CONTEXT_MARGIN);
     }
 }

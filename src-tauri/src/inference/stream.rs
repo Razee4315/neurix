@@ -109,6 +109,19 @@ impl ReplyFilter {
         }
     }
 
+    /// For continuing a reply the user already has. The answer is under way,
+    /// so the leading space or line break of the continuation is kept (the
+    /// saved reply was trimmed, and dropping it glues two words together),
+    /// and a literal "<think>" is answer text like anywhere else in it.
+    pub fn continuing() -> Self {
+        Self {
+            in_reasoning: false,
+            answer_started: true,
+            section_started: true,
+            pending: String::new(),
+        }
+    }
+
     pub fn push(&mut self, text: &str, out: &mut Vec<Chunk>) {
         self.pending.push_str(text);
         self.drain(false, out);
@@ -269,6 +282,28 @@ mod tests {
         let (reasoning, answer) = run(false, &["Use a ", "<div>", " and 1 < 2, or <think> later"]);
         assert_eq!(reasoning, "");
         assert_eq!(answer, "Use a <div> and 1 < 2, or <think> later");
+    }
+
+    #[test]
+    fn a_continuation_keeps_the_space_it_starts_with() {
+        let mut filter = ReplyFilter::continuing();
+        let mut chunks = Vec::new();
+        for piece in [" Rome", ".", "\n\n", "Next <think> line."] {
+            filter.push(piece, &mut chunks);
+        }
+        filter.finish(&mut chunks);
+        let mut answer = String::new();
+        for chunk in chunks {
+            match chunk {
+                Chunk::Answer(t) => answer.push_str(&t),
+                Chunk::Reasoning(t) => panic!("reasoning in a continuation: {t:?}"),
+            }
+        }
+        // The UI shows the saved (trimmed) reply followed by this text.
+        assert_eq!(
+            format!("The capital of Italy is{answer}"),
+            "The capital of Italy is Rome.\n\nNext <think> line."
+        );
     }
 
     #[test]

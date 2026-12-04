@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
+use log::warn;
 use serde::Serialize;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::inference::engine::LoadedModel;
@@ -46,6 +48,33 @@ impl AppState {
 }
 
 pub type SharedState = Mutex<AppState>;
+
+/// Woken whenever a reply hands its model back or dies with it, which is
+/// what ends `ModelSlot::Releasing`.
+pub static MODEL_RETURNED: Notify = Notify::const_new();
+
+/// How long a load or delete waits for a stopped reply to give back the
+/// weights of the model it replaces.
+const RELEASE_WAIT: Duration = Duration::from_secs(30);
+
+/// Wait until no stopped reply still holds an unloaded model, so a load
+/// never has two models in memory and a delete does not race an open file.
+/// Gives up after `RELEASE_WAIT` rather than hang a load on a stuck reply.
+pub async fn wait_for_release(state: &SharedState) {
+    let deadline = tokio::time::Instant::now() + RELEASE_WAIT;
+    loop {
+        // Registered before the check, so a return between the check and
+        // the wait still wakes it.
+        let returned = MODEL_RETURNED.notified();
+        if !state.lock().await.model.is_releasing() {
+            return;
+        }
+        if tokio::time::timeout_at(deadline, returned).await.is_err() {
+            warn!("A stopped reply has not returned its model yet; going ahead");
+            return;
+        }
+    }
+}
 
 /// Serializes everything that changes which model is in memory: load,
 /// unload and delete. Held across the (slow) load itself, so two loads can

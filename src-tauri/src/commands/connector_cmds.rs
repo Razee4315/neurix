@@ -334,6 +334,10 @@ pub struct MailSummary {
 }
 
 const SNIPPET_CHARS: usize = 600;
+/// What is fetched of each message: the headers and the start of the text,
+/// never whole attachments (a single mail can be 50 MB). Same as on phones.
+#[cfg(desktop)]
+const MESSAGE_FETCH: &str = "BODY.PEEK[]<0.65536>";
 
 fn plain_text(mail: &mailparse::ParsedMail) -> Option<String> {
     if mail.subparts.is_empty() {
@@ -443,7 +447,7 @@ pub async fn gmail_fetch(app: AppHandle, email: String, app_password: String, li
         }
         let first = total.saturating_sub(limit.max(1) - 1).max(1);
         let fetched = session
-            .fetch(format!("{first}:{total}"), "BODY.PEEK[]")
+            .fetch(format!("{first}:{total}"), MESSAGE_FETCH)
             .map_err(|e| e.to_string())?;
         let mut mails: Vec<MailSummary> = fetched.iter().filter_map(|m| summarize(m.body()?)).collect();
         mails.reverse();
@@ -591,6 +595,13 @@ mod tests {
         assert_eq!(mail.from, "Ana <ana@example.com>");
         assert_eq!(mail.subject, "Rota");
         assert_eq!(mail.snippet, "Nights: Tom and Ana.");
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn desktop_mail_fetch_reads_only_the_start_of_each_message() {
+        // "BODY.PEEK[]" alone downloaded every attachment before each reply.
+        assert!(MESSAGE_FETCH.starts_with("BODY.PEEK[]<0."), "{MESSAGE_FETCH}");
     }
 
     #[test]
