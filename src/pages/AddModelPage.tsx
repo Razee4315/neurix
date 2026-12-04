@@ -51,7 +51,7 @@ const QUANT_GUIDE = [
 		code: "Q8_0",
 		badge: "Near-lossless 8-bit",
 		summary:
-			"8-bit weights (~2× the memory of Q4_K_M). Matches unquantized quality, but requires twice the memory bandwidth—best with GPU layer offload.",
+			"8-bit weights (~2× the memory of Q4_K_M). Matches unquantized quality, but requires twice the memory bandwidth, so it runs best with GPU layer offload.",
 	},
 	{
 		code: "IQ4_XS",

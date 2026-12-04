@@ -138,12 +138,12 @@ export function AboutPage() {
 	return (
 		<AppLayout title="About" back="/settings">
 			<Page>
-				<Hero aria-label="Neurix Karakoram">
+				<Hero aria-label="Neurix">
 					<LogoSection>
 						<NeurixLogo size={64} />
 						<div>
 							<AppName>Neurix</AppName>
-							<Version>Karakoram · v{import.meta.env.VITE_APP_VERSION ?? "dev"}</Version>
+							<Version>Version {import.meta.env.VITE_APP_VERSION ?? "dev"}</Version>
 						</div>
 					</LogoSection>
 					<Tagline>

@@ -131,15 +131,15 @@ const BentoCellLabel = styled.span`
 	color: ${tokens.colors.onSurfaceVariant};
 `;
 
-const BentoCellValue = styled.span<{ $accent?: "teal" | "brass" }>`
+const BentoCellValue = styled.span<{ $accent?: "primary" | "secondary" }>`
 	font-family: ${tokens.typography.fontFamily.mono};
 	font-variant-numeric: tabular-nums;
 	font-size: ${tokens.typography.fontSize.sm};
 	font-weight: ${tokens.typography.fontWeight.bold};
 	color: ${({ $accent }) =>
-		$accent === "teal"
+		$accent === "primary"
 			? tokens.colors.primary
-			: $accent === "brass"
+			: $accent === "secondary"
 				? tokens.colors.secondary
 				: tokens.colors.onSurface};
 `;
@@ -841,17 +841,17 @@ export function MyModelsPage() {
 					<BentoGrid>
 						<BentoCell>
 							<BentoCellLabel>KV Cache Quant</BentoCellLabel>
-							<BentoCellValue $accent="teal">{kvQuant}</BentoCellValue>
+							<BentoCellValue $accent="primary">{kvQuant}</BentoCellValue>
 						</BentoCell>
 						<BentoCell>
 							<BentoCellLabel>Flash Attention</BentoCellLabel>
-							<BentoCellValue $accent={flashAttn === "On" ? "teal" : undefined}>
+							<BentoCellValue $accent={flashAttn === "On" ? "primary" : undefined}>
 								{flashAttn}
 							</BentoCellValue>
 						</BentoCell>
 						<BentoCell>
 							<BentoCellLabel>GPU Offload</BentoCellLabel>
-							<BentoCellValue $accent={gpuLayers > 0 ? "brass" : undefined}>
+							<BentoCellValue $accent={gpuLayers > 0 ? "secondary" : undefined}>
 								{gpuLayers > 0 ? `${gpuLayers} layers` : "0 (CPU)"}
 							</BentoCellValue>
 						</BentoCell>

@@ -484,7 +484,7 @@ export function ModelDetailPage() {
 								</DownloadBtn>
 								<SizeNote>
 									{settings?.air_gap
-										? "Air-Gap Mode is active — disable Air-Gap in Settings to download new weights"
+										? "Air-Gap Mode is active. Turn it off in Settings to download new weights."
 										: `Downloaded once (${model.size_label}), verified with SHA-256, then runs 100% offline`}
 								</SizeNote>
 							</>

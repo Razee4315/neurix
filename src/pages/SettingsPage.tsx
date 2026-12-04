@@ -12,7 +12,7 @@ import { clearChatAssignments } from "@/utils/chatMeta";
 import type { BenchmarkResult, KvCacheQuant, Settings } from "@/services/types";
 import { chatService, dataService, historyService, settingsService } from "@/services";
 import { alpha } from "@/theme/alpha";
-import { FONT_SCALES, type FontSize, isFontSize } from "@/theme/themes";
+import { DEFAULT_THEME_ID, FONT_SCALES, type FontSize, isFontSize } from "@/theme/themes";
 import { isMac, isMobile, vibrate } from "@/utils/platform";
 import { type Prefs, setPref, usePrefs } from "@/utils/prefs";
 import { tokens } from "@/theme/tokens";
@@ -608,7 +608,7 @@ export function SettingsPage() {
 			<Page>
 				<SectionHeading><Icon name="palette" size={18} color={tokens.colors.primary} />Appearance</SectionHeading>
 				<AppearancePanel>
-					<ThemePicker value={current("theme") ?? "karakoram"} onChange={(theme) => save({ theme })} />
+					<ThemePicker value={current("theme") ?? DEFAULT_THEME_ID} onChange={(theme) => save({ theme })} />
 					<SizeLabel>Text size</SizeLabel>
 					<Segments role="radiogroup" aria-label="Text size">
 						{(Object.keys(FONT_SCALES) as FontSize[]).map((size) => (

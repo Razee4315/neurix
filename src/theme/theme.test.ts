@@ -61,6 +61,34 @@ describe("themes", () => {
 		expect(getTheme("paper").id).toBe("paper");
 	});
 
+	it("puts Graphite first and makes it the default", () => {
+		expect(THEMES[0].id).toBe("obsidian");
+		expect(THEMES[0].name).toBe("Graphite");
+		expect(DEFAULT_THEME_ID).toBe("obsidian");
+		// Karakoram (the 1.1 default) is retired to Graphite, not to a stranger.
+		expect(getTheme("karakoram").id).toBe("obsidian");
+		expect(getTheme("obsidian").id).toBe("obsidian");
+	});
+
+	it("uses no green accent in any theme", () => {
+		// The owner asked for no green in the interface.
+		const hue = (hex: string) => {
+			const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+			const max = Math.max(r, g, b);
+			const min = Math.min(r, g, b);
+			if (max === min) return -1;
+			const d = max - min;
+			const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+			return (h * 60 + 360) % 360;
+		};
+		for (const theme of THEMES) {
+			for (const role of ["primary", "primaryContainer", "secondary", "tertiary"] as const) {
+				const h = hue(theme.colors[role]);
+				expect(h >= 75 && h <= 175, `${theme.id} ${role} ${theme.colors[role]} hue ${h}`).toBe(false);
+			}
+		}
+	});
+
 	it("is a short list", () => {
 		expect(THEMES.length).toBeLessThanOrEqual(4);
 	});

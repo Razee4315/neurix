@@ -814,7 +814,7 @@ export function ConnectorsPage() {
 				<Intro>
 					Connectors let the assistant read from your local files and trusted
 					repositories. Everything is indexed and processed on this device, and
-					the assistant only reads — it never modifies, sends, or deletes
+					the assistant only reads: it never modifies, sends, or deletes
 					anything.
 				</Intro>
 

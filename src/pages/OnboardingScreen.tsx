@@ -471,7 +471,7 @@ export function OnboardingScreen() {
 				<Title>Pick the model that runs on this device</Title>
 				<Lead>
 					Neurix answers with an AI model stored on your device. Choose your
-					focus below — after one download, everything runs offline.
+					focus below. After one download, everything runs offline.
 				</Lead>
 
 				<PresetBar role="group" aria-label="Choose a use case">

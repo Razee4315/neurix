@@ -32,23 +32,6 @@ const Container = styled.div`
 	padding: clamp(1.25rem, 3.5vh, 2.5rem) 1.5rem clamp(1rem, 2.5vh, 1.75rem);
 	background: ${tokens.surfaces.page};
 	position: relative;
-
-	/* Subtle Karakoram zenith glow from top */
-	&::before {
-		content: "";
-		position: absolute;
-		top: -25%;
-		left: 50%;
-		transform: translateX(-50%);
-		width: 110%;
-		height: 55%;
-		background: radial-gradient(
-			ellipse at center,
-			${alpha(tokens.colors.primary, "12")} 0%,
-			transparent 70%
-		);
-		pointer-events: none;
-	}
 `;
 
 /* ── Hero Section (Logo + Artwork + Copy) ── */
@@ -280,7 +263,7 @@ export function SplashScreen() {
 						Your AI. Your device. <AccentText>No cloud.</AccentText>
 					</Headline>
 					<Subtitle>
-						Download a GGUF model once, then reason, write, and code anywhere —
+						Download a GGUF model once, then reason, write, and code anywhere:
 						at high altitude, in flight, or completely off-grid.
 					</Subtitle>
 				</TextBlock>
