@@ -10,8 +10,9 @@ by a full audit of the engine, the chat and the interface.
 
 ### Interface
 - Graphite (warm graphite, clay accent) is the default and first theme again, and the dark half of Match system; Karakoram is retired and moves to Graphite
-- The clay app icon and logo are back; Paper returns to rust ink and Deodar to juniper-berry blue, so no theme uses green
+- The clay app icon and logo are back, the artwork trades its teal for clay, Paper returns to rust ink and Deodar to juniper-berry blue, so nothing uses green
 - Inter and JetBrains Mono now ship complete (the bundled files held a single letter), and Text size reaches every label
+- Pages with scripts open in your browser from the preview, where they run in full
 - Thin scrollbars on desktop, a command palette that keeps focus, mermaid diagrams in the theme's own flat colours, readable destructive buttons, no splash glow
 
 ### Chat

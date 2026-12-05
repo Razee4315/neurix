@@ -90,3 +90,11 @@ Architectural, operational, and product decisions made autonomously during the N
 - **Context**: Baseline `MountainScene` SVG and terracotta `NeurixLogo` icon rely on basic shapes and Claude clay accents.
 - **Decision**: Generate bespoke Karakoram Slate hero camp, onboarding monolith, empty-state artwork, and 1024x1024 sovereign `N` app icon via `codex exec` into gitignored `raw-assets/`, inspect every raster image visually, compress optimized WebP assets into `public/assets/art/`, and regenerate all platform icons in `src-tauri/icons/`.
 - **Reasoning**: Delivers crisp, lightweight bespoke visuals aligned to `Karakoram Slate` while keeping repo bloat strictly bounded.
+
+---
+
+## DEC-010: Graphite back as the default theme (supersedes DEC-006 and the colours of DEC-009)
+- **Date**: 2026-12-05
+- **Context**: The owner prefers the warm Graphite theme (`#262624` with the clay accent `#d97757`) that shipped up to v1.0, and wants no green or teal anywhere.
+- **Decision**: Graphite (`obsidian`) is first in the picker, the default and the dark half of Match system. Karakoram is retired; a stored `karakoram` choice maps to Graphite. The clay icon and logo return. The mountain artwork keeps its drawings, recoloured from blue slate and teal to warm graphite and clay. Paper uses rust ink and Deodar a juniper-berry blue.
+- **Reasoning**: The owner's call. A unit test now rejects any theme accent with a green hue.
