@@ -54,7 +54,8 @@ const Top = styled.div`
   align-items: center;
   gap: 0.375rem;
   min-height: 48px;
-  padding: calc(env(safe-area-inset-top, 0px) + 0.375rem) 0.5rem 0.375rem 1rem;
+  /* Keeps clear of the window's own buttons, drawn above every layer. */
+  padding: calc(env(safe-area-inset-top, 0px) + 0.375rem) calc(0.5rem + var(--window-controls-w, 0px)) 0.375rem 1rem;
   border-bottom: 1px solid ${alpha(tokens.colors.outlineVariant, "cc")};
   font-size: ${tokens.typography.fontSize.sm};
   color: ${tokens.colors.onSurface};
