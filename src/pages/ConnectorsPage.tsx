@@ -50,10 +50,10 @@ const CONNECTORS: Connector[] = [
 		id: "files",
 		name: "Local folders",
 		icon: "folder_open",
-		tint: "#1f7a70",
+		tint: "#3b5f8f",
 		description:
 			"Index folders on this computer with persistent SQLite FTS5 search across Markdown, code, PDF, and DOCX files.",
-		access: "Local folders · SQLite FTS5",
+		access: "Indexed on this device",
 	},
 	{
 		id: "gmail",
@@ -62,7 +62,7 @@ const CONNECTORS: Connector[] = [
 		tint: "#c2463a",
 		description:
 			"Search and summarise your newest emails locally; draft replies for you to review and send.",
-		access: "Gmail · Read-only",
+		access: "Read-only",
 		online: true,
 	},
 	{
@@ -72,7 +72,7 @@ const CONNECTORS: Connector[] = [
 		tint: "#2b3440",
 		description:
 			"Read public repository READMEs, open issues, and pull requests directly into your chat context.",
-		access: "GitHub · Public repos",
+		access: "Public repositories",
 		online: true,
 	},
 ];
@@ -200,7 +200,7 @@ const Name = styled.div`
 
 	span {
 		font-family: ${tokens.typography.fontFamily.mono};
-		font-size: 11px;
+		font-size: 0.6875rem;
 		color: ${tokens.colors.onSurfaceVariant};
 	}
 `;
@@ -250,7 +250,7 @@ const Badge = styled.span`
 	background: ${alpha(tokens.colors.secondary, "1f")};
 	color: ${tokens.colors.secondary};
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	flex-shrink: 0;
 `;
@@ -284,7 +284,7 @@ const DocsStripActions = styled.div`
 
 const Heading = styled.h2`
 	margin: 1.5rem 0 0.625rem;
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.12em;
@@ -429,7 +429,7 @@ const Field = styled.input`
 	/* 16px keeps mobile browsers from zooming into the field. */
 	@media (pointer: coarse) {
 		height: 42px;
-		font-size: 16px;
+		font-size: 1rem;
 	}
 
 	padding: 0 0.75rem;
@@ -844,7 +844,7 @@ export function ConnectorsPage() {
 
 				<DocsStrip>
 					<DocsStripLeft>
-						<Tile $tint="#207368">
+						<Tile $tint="#8a5a2b">
 							<Icon name="description" size={18} />
 						</Tile>
 						<Name>

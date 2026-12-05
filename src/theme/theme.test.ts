@@ -136,6 +136,8 @@ describe("themes", () => {
 			expect(contrast(c.primary, c.background), `${theme.id} primary`).toBeGreaterThanOrEqual(4.5);
 			expect(contrast(c.onPrimaryFixed, c.primary), `${theme.id} onPrimaryFixed`).toBeGreaterThanOrEqual(4.5);
 			expect(contrast(c.error, c.background), `${theme.id} error`).toBeGreaterThanOrEqual(4.5);
+			// Destructive buttons put onError text on an error fill.
+			expect(contrast(c.onError, c.error), `${theme.id} onError`).toBeGreaterThanOrEqual(4.5);
 		}
 	});
 });

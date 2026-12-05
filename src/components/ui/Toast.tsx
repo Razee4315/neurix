@@ -63,7 +63,7 @@ const ToastContainer = styled.div`
 const VARIANT_COLORS: Record<ToastVariant, { accent: string; icon: string }> = {
 	success: { accent: tokens.colors.secondary, icon: "check_circle" },
 	error: { accent: tokens.colors.error, icon: "error" },
-	info: { accent: tokens.colors.primary, icon: "info" },
+	info: { accent: tokens.colors.tertiary, icon: "info" },
 };
 
 const ToastItem = styled.div<{ $variant: ToastVariant; $exiting: boolean }>`

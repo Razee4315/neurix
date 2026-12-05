@@ -100,7 +100,7 @@ export function parseShared(input: string): ParseResult {
 	if (!isNumberInRange(c.top_p, 0, 1)) {
 		return { ok: false, error: "Invalid top-p value." };
 	}
-	if (!isNumberInRange(c.max_tokens, LIMITS.maxTokensMin, 8192)) {
+	if (!isNumberInRange(c.max_tokens, LIMITS.maxTokensMin, 32768)) {
 		return { ok: false, error: "Invalid max tokens value." };
 	}
 

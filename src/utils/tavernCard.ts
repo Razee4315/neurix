@@ -46,6 +46,12 @@ const starter = (value: unknown) => field(value).replace(/\s+/g, " ");
 const boundedNumber = (value: unknown, min: number, max: number, fallback: number) =>
 	typeof value === "number" && value >= min && value <= max ? value : fallback;
 
+/** A reply length: a real number is clamped into range, anything else is the default. */
+const clampedLength = (value: unknown) =>
+	typeof value === "number" && Number.isFinite(value) && value >= LIMITS.maxTokensMin
+		? Math.min(Math.round(value), LIMITS.maxTokensMax)
+		: 512;
+
 export function parseTavernCard(input: string | Uint8Array): ParseResult {
 	let raw: string;
 	try {
@@ -94,7 +100,8 @@ export function parseTavernCard(input: string | Uint8Array): ParseResult {
 			accent_color: neurix?.accent_color,
 			temperature: boundedNumber(neurix?.temperature, 0, 2, 0.7),
 			top_p: boundedNumber(neurix?.top_p, 0, 1, 0.9),
-			max_tokens: boundedNumber(neurix?.max_tokens, LIMITS.maxTokensMin, 8192, 512),
+			// Too long is clamped, like a Neurix share; only nonsense falls back.
+			max_tokens: clampedLength(neurix?.max_tokens),
 			persona: record(neurix?.persona),
 		},
 	}));

@@ -499,6 +499,23 @@ function sampleReply(prompt: string): string {
 	].join("\n");
 }
 
+/** Rich blocks: a mermaid diagram and math, for checking how they render. */
+const SAMPLE_DIAGRAM_REPLY = [
+	"Here is the flow as a diagram:",
+	"",
+	"```mermaid",
+	"graph TD",
+	"  A[Question] --> B{Model loaded?}",
+	"  B -->|Yes| C[Answer]",
+	"  B -->|No| D[Load model]",
+	"  D --> C",
+	"```",
+	"",
+	"Conjugates: $z^*$ and $w^*$, so **$x=5$** and 2 * 3 * 4 = 24.",
+	"",
+	"And a long equation: $$\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$$",
+].join("\n");
+
 const SAMPLE_REASONING =
 	"The user wants a short demonstration. I should show formatting: a heading, a list, a table and a code block. Keep it brief and end with numbered steps.";
 
@@ -524,7 +541,9 @@ async function runInference(args: {
 		? " …and this is the continuation of the earlier reply, picking up where it stopped."
 		: /landing page/i.test(args.prompt)
 			? SAMPLE_FILE_REPLY
-			: sampleReply(args.prompt);
+			: /diagram/i.test(args.prompt)
+				? SAMPLE_DIAGRAM_REPLY
+				: sampleReply(args.prompt);
 	const pieces = words(full);
 	const forced = knobs.stopReason;
 	knobs.stopReason = null;

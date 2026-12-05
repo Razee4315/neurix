@@ -34,8 +34,10 @@ export type DownloadPhase =
 	 * Asked the native side to stop; waiting for its Cancelled event.
 	 * `resume` is set when a start was requested meanwhile: it happens as
 	 * soon as the transfer has stopped, instead of being dropped.
+	 * `from` is what the native side was doing: a failure while verifying is
+	 * a real failure, never a transfer broken by lost WiFi.
 	 */
-	| { kind: "pausing"; reason: "user" | "wifi-lost"; resume: boolean }
+	| { kind: "pausing"; reason: "user" | "wifi-lost"; resume: boolean; from: "downloading" | "verifying" }
 	| { kind: "paused"; reason: PauseReason; message?: string }
 	| { kind: "failed"; error: string }
 	| { kind: "finished" };
@@ -89,6 +91,10 @@ export type DownloadAction =
 	| { type: "PAUSE"; modelId: string }
 	/** WiFi is gone and the WiFi-only rule is on. */
 	| { type: "WIFI_LOST" }
+	/**
+	 * WiFi is back, or the WiFi-only rule is off: whatever only waited for
+	 * WiFi (lost mid-transfer, or blocked before it began) starts again.
+	 */
 	| { type: "WIFI_BACK" }
 	/** Stop and forget (the provider deletes the partial file). */
 	| { type: "CANCEL"; modelId: string }
@@ -102,12 +108,20 @@ export function isNativeRunning(phase: DownloadPhase): boolean {
 	return phase.kind === "downloading" || phase.kind === "verifying" || phase.kind === "pausing";
 }
 
+/** Paused only by WiFi: it starts again on its own when WiFi is back. */
+function pausedForWifi(phase: DownloadPhase): boolean {
+	return phase.kind === "paused" && (phase.reason === "wifi-lost" || phase.reason === "wifi-blocked");
+}
+
 /** Waiting for WiFi to come back to resume on its own. */
 export function awaitsWifi(phase: DownloadPhase): boolean {
-	return (
-		(phase.kind === "paused" && phase.reason === "wifi-lost") ||
-		(phase.kind === "pausing" && phase.reason === "wifi-lost")
-	);
+	return pausedForWifi(phase) || (phase.kind === "pausing" && phase.reason === "wifi-lost");
+}
+
+/** Ask a running transfer to stop, remembering what it was doing. */
+function stopping(phase: DownloadPhase, reason: "user" | "wifi-lost"): DownloadPhase {
+	const from = phase.kind === "verifying" || (phase.kind === "pausing" && phase.from === "verifying") ? "verifying" : "downloading";
+	return { kind: "pausing", reason, resume: false, from };
 }
 
 function put(state: DownloadsState, entry: DownloadEntry): DownloadsState {
@@ -155,17 +169,25 @@ function onNative(state: DownloadsState, entry: DownloadEntry, event: DownloadEv
 			return put(state, {
 				...entry,
 				speedBps: 0,
-				phase: phase.kind === "pausing" ? phase : { kind: "verifying" },
+				phase: phase.kind === "pausing" ? { ...phase, from: "verifying" } : { kind: "verifying" },
 			});
 		case "Finished":
 			return put(state, { ...entry, speedBps: 0, allowMobileData: false, phase: { kind: "finished" } });
-		case "Failed":
+		case "Failed": {
+			const verifying = phase.kind === "verifying" || (phase.kind === "pausing" && phase.from === "verifying");
 			// Lost WiFi broke the transfer: it still resumes when WiFi is back,
 			// as the user was told.
-			if (phase.kind === "pausing" && phase.reason === "wifi-lost") {
+			if (!verifying && phase.kind === "pausing" && phase.reason === "wifi-lost") {
 				return put(state, { ...entry, speedBps: 0, phase: { kind: "paused", reason: "wifi-lost", message: MESSAGES.wifiLost } });
 			}
-			return put(state, { ...entry, speedBps: 0, phase: { kind: "failed", error: event.data.error } });
+			return put(state, {
+				...entry,
+				speedBps: 0,
+				// A file that failed its checks is deleted: a retry starts from nothing.
+				downloadedBytes: verifying ? 0 : entry.downloadedBytes,
+				phase: { kind: "failed", error: event.data.error },
+			});
+		}
 		case "Cancelled": {
 			const stopped = { ...entry, speedBps: 0 };
 			if (phase.kind === "pausing") {
@@ -197,16 +219,20 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 						// Already on its way. A late "use this connection" still counts.
 						return allowMobileData === prev.allowMobileData ? state : put(state, { ...prev, allowMobileData });
 					case "pausing":
+						// Already queued: nothing to change.
+						if (prev.phase.resume && allowMobileData === prev.allowMobileData) return state;
 						// The transfer is still stopping: start again once it has.
 						return put(state, { ...prev, allowMobileData, phase: { ...prev.phase, resume: true } });
 				}
 			}
+			// A finished download left no partial file behind: a new one starts from nothing.
+			const keepsBytes = prev && prev.phase.kind !== "finished";
 			return restart(state, {
 				model: action.model,
 				attempt: 0,
 				phase: { kind: "checking" },
 				totalBytes: prev?.totalBytes ?? action.model.size_bytes,
-				downloadedBytes: prev?.downloadedBytes ?? 0,
+				downloadedBytes: keepsBytes ? prev.downloadedBytes : 0,
 				speedBps: 0,
 				allowMobileData,
 			});
@@ -256,10 +282,12 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 					});
 				case "downloading":
 				case "verifying":
-					return put(state, { ...entry, phase: { kind: "pausing", reason: "user", resume: false } });
+					return put(state, { ...entry, phase: stopping(entry.phase, "user") });
 				case "pausing":
+					// Already stopping for the user, with nothing queued: nothing to change.
+					if (entry.phase.reason === "user" && !entry.phase.resume) return state;
 					// The user's pause wins over an automatic one, and cancels a queued resume.
-					return put(state, { ...entry, phase: { kind: "pausing", reason: "user", resume: false } });
+					return put(state, { ...entry, phase: stopping(entry.phase, "user") });
 				default:
 					return state;
 			}
@@ -270,7 +298,7 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 			for (const entry of Object.values(state.entries)) {
 				if (entry.allowMobileData) continue;
 				if (entry.phase.kind === "downloading" || entry.phase.kind === "verifying") {
-					next = put(next, { ...entry, phase: { kind: "pausing", reason: "wifi-lost", resume: false } });
+					next = put(next, { ...entry, phase: stopping(entry.phase, "wifi-lost") });
 				}
 			}
 			return next;
@@ -280,7 +308,7 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 			let next = state;
 			for (const entry of Object.values(state.entries)) {
 				const { phase } = entry;
-				if (phase.kind === "paused" && phase.reason === "wifi-lost") next = restart(next, entry);
+				if (pausedForWifi(phase)) next = restart(next, entry);
 				else if (phase.kind === "pausing" && phase.reason === "wifi-lost" && !phase.resume) {
 					next = put(next, { ...entry, phase: { ...phase, resume: true } });
 				}

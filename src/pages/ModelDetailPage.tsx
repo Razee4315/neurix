@@ -85,7 +85,7 @@ const MetaBadges = styled.div`
 const TagBadge = styled.span`
 	display: inline-flex;
 	align-items: center;
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
@@ -100,7 +100,7 @@ const MonoPill = styled.span`
 	align-items: center;
 	font-family: ${tokens.typography.fontFamily.mono};
 	font-variant-numeric: tabular-nums;
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	padding: 0.2rem 0.5rem;
 	border-radius: ${tokens.borderRadius.sm};
@@ -177,7 +177,7 @@ const FitCalloutLeft = styled.div`
 
 const FitStatusBadge = styled.span<{ $tone: "good" | "warn" }>`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
@@ -253,7 +253,7 @@ const SectionBlock = styled.section`
 `;
 
 const SectionLabel = styled.h2`
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.12em;

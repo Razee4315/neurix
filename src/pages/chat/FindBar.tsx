@@ -3,6 +3,7 @@ import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
+import { findMatches } from "./findMatches";
 
 /* Find in this chat. Matches are painted with the CSS Highlight API, so the
    messages themselves are never touched or redrawn. Where that isn't
@@ -69,28 +70,15 @@ const Btn = styled.button`
   &:disabled { opacity: 0.4; cursor: default; }
 `;
 
-/** Every place `query` occurs in `text`, ignoring case. */
-export function matchOffsets(text: string, query: string): number[] {
-	const haystack = text.toLowerCase();
-	const needle = query.toLowerCase();
-	const found: number[] = [];
-	if (!needle) return found;
-	for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + needle.length)) {
-		found.push(at);
-	}
-	return found;
-}
-
 function findRanges(root: HTMLElement, query: string): Range[] {
 	const ranges: Range[] = [];
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	for (let node = walker.nextNode(); node && ranges.length < MAX_MATCHES; node = walker.nextNode()) {
-		for (const start of matchOffsets(node.nodeValue ?? "", query)) {
+		for (const { start, end } of findMatches(node.nodeValue ?? "", query, MAX_MATCHES - ranges.length)) {
 			const range = new Range();
 			range.setStart(node, start);
-			range.setEnd(node, start + query.length);
+			range.setEnd(node, end);
 			ranges.push(range);
-			if (ranges.length === MAX_MATCHES) break;
 		}
 	}
 	return ranges;

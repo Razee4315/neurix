@@ -7,6 +7,8 @@ import {
 	spokenByAnother,
 	generateTitle,
 	persistable,
+	pinnedTitle,
+	reinsertMessage,
 	toConversation,
 	toStored,
 	wasCutShort,
@@ -157,5 +159,74 @@ describe("wasCutShort", () => {
 		expect(wasCutShort("eos")).toBe(false);
 		expect(wasCutShort("cancelled")).toBe(true);
 		expect(wasCutShort(undefined)).toBe(false);
+	});
+});
+
+describe("chat title: current behaviour", () => {
+	it("a chat that was never renamed is named by its first message", () => {
+		const msgs = [u("Plan a trip to Hunza"), a("Sure.")];
+		const stored = toConversation(msgs, { id: "c", modelId: "m", modelName: "M" });
+		expect(stored.title).toBe("Plan a trip to Hunza");
+		expect(pinnedTitle(stored)).toBeNull();
+	});
+
+	it("an automatic title follows an edited first message", () => {
+		const stored = toConversation([u("old question"), a("x")], { id: "c", modelId: "m", modelName: "M" });
+		const title = pinnedTitle(stored);
+		const next = toConversation([u("new question"), a("y")], { id: "c", modelId: "m", modelName: "M", title });
+		expect(next.title).toBe("new question");
+	});
+});
+
+describe("chat title: fixed bugs", () => {
+	// Before: ChatPage saved every chat with generateTitle(messages), so a rename
+	// from the sidebar or history list was undone by the next message.
+	it("a renamed chat keeps its title when the chat page saves it again", () => {
+		const renamed = {
+			...toConversation([u("hello there, can you help me plan a trip"), a("Sure.")], {
+				id: "c1",
+				modelId: "m",
+				modelName: "M",
+			}),
+			title: "Trip planning (renamed)",
+		};
+		const shown = fromStored(renamed.messages);
+		const saved = toConversation([...shown, u("more"), a("ok")], {
+			id: renamed.id,
+			modelId: "m",
+			modelName: "M",
+			title: pinnedTitle(renamed),
+		});
+		expect(saved.title).toBe("Trip planning (renamed)");
+	});
+});
+
+describe("undo a delete: current behaviour", () => {
+	it("puts the message back where it was", () => {
+		const before = [u("q1"), a("a1"), u("q2"), a("a2")];
+		const after = before.filter((m) => m.id !== before[1].id);
+		expect(reinsertMessage(after, before, before[1].id)).toEqual(before);
+	});
+
+	it("puts a deleted first message back on top", () => {
+		const before = [u("q1"), a("a1")];
+		expect(reinsertMessage([before[1]], before, before[0].id)).toEqual(before);
+	});
+
+	it("changes nothing when the message is already there", () => {
+		const before = [u("q1"), a("a1")];
+		expect(reinsertMessage(before, before, before[0].id)).toBe(before);
+	});
+});
+
+describe("undo a delete: fixed bugs", () => {
+	// Before: Undo restored the whole list as it was at the delete, wiping a
+	// message sent (and its reply) in the seconds since.
+	it("keeps what was sent after the delete", () => {
+		const before = [u("q1"), a("a1"), u("q2"), a("a2")];
+		const deleted = before[3];
+		const now = [...before.slice(0, 3), u("q3"), a("a3")];
+		const restored = reinsertMessage(now, before, deleted.id);
+		expect(restored.map((m) => m.text)).toEqual(["q1", "a1", "q2", "a2", "q3", "a3"]);
 	});
 });

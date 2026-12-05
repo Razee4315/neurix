@@ -134,7 +134,7 @@ const DeviceBadge = styled.span`
 	background: ${tokens.colors.surfaceContainerLow};
 	border: 1px solid ${tokens.colors.outlineVariant};
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	color: ${tokens.colors.onSurfaceVariant};
 `;
 
@@ -162,7 +162,7 @@ const Art = styled(SetupArt)`
 
 const Eyebrow = styled.p`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
@@ -249,7 +249,7 @@ const ModelMetaRight = styled.div`
 
 const QuantPill = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	padding: 0.15rem 0.45rem;
 	border-radius: ${tokens.borderRadius.sm};
 	background: ${tokens.colors.surfaceContainerHigh};
@@ -289,7 +289,7 @@ const FitPill = styled.span`
 	border-radius: ${tokens.borderRadius.sm};
 	background: ${alpha(tokens.colors.secondary, "1a")};
 	color: ${tokens.colors.secondary};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 `;
 

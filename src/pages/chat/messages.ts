@@ -228,13 +228,43 @@ interface ConversationContext {
 	modelName: string;
 	characterId?: string;
 	characterName?: string;
+	/** A title the user chose (a rename). Without one, the first message names the chat. */
+	title?: string | null;
+}
+
+/**
+ * The title to keep when a stored chat is saved again: the stored one if the
+ * user renamed it (it differs from what its first message would give), or
+ * null when it is the automatic title, which then follows the messages.
+ */
+export function pinnedTitle(conversation: Pick<Conversation, "title" | "messages">): string | null {
+	const title = conversation.title?.trim();
+	if (!title) return null;
+	return title === generateTitle(fromStored(conversation.messages)) ? null : title;
+}
+
+/**
+ * Undo a delete: put `id` back where it stood in `before`, into the list as it
+ * is now (which may have changed since). Returns `current` unchanged when the
+ * message is already there or was never in `before`.
+ */
+export function reinsertMessage(current: Message[], before: Message[], id: string): Message[] {
+	if (current.some((m) => m.id === id)) return current;
+	const at = before.findIndex((m) => m.id === id);
+	if (at < 0) return current;
+	// After the nearest earlier message that is still there, else at the top.
+	for (let i = at - 1; i >= 0; i--) {
+		const anchor = current.findIndex((m) => m.id === before[i].id);
+		if (anchor >= 0) return [...current.slice(0, anchor + 1), before[at], ...current.slice(anchor + 1)];
+	}
+	return [before[at], ...current];
 }
 
 export function toConversation(messages: Message[], ctx: ConversationContext): Conversation {
 	const now = new Date().toISOString();
 	return {
 		id: ctx.id,
-		title: generateTitle(messages),
+		title: ctx.title?.trim() || generateTitle(messages),
 		model_id: ctx.modelId,
 		model_name: ctx.modelName,
 		character_id: ctx.characterId,

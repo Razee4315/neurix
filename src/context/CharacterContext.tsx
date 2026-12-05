@@ -1,5 +1,6 @@
 import { characterService, settingsService } from "@/services";
 import type { Character } from "@/services/types";
+import { createSerialQueue } from "@/utils/serial";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAppContext } from "./AppContext";
 
@@ -112,10 +113,13 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
 	// before changing it so an older copy held in React state cannot drop
 	// an edit made elsewhere.
 	const readStored = useCallback(() => settingsService.getSettings(), []);
+	// Read-then-write updates run one at a time, so two that overlap (a
+	// friend learning a fact while the character is switched) both land.
+	const [serial] = useState(createSerialQueue);
 
 	// Persist the active character id, and stamp a custom with last_used_at so
 	// the picker can surface recently used items. Presets are not stored.
-	const setActiveCharacter = useCallback(async (id: string) => {
+	const setActiveCharacter = useCallback((id: string) => serial(async () => {
 		const existing = (await readStored()).custom_characters ?? [];
 		if (existing.some((c) => c.id === id)) {
 			const now = new Date().toISOString();
@@ -126,10 +130,10 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
 		} else {
 			await updateSettings({ active_character_id: id });
 		}
-	}, [readStored, updateSettings]);
+	}), [serial, readStored, updateSettings]);
 
 	// Insert or update a custom character. Presets are immutable.
-	const saveCustom = useCallback(async (character: Character) => {
+	const saveCustom = useCallback((character: Character) => serial(async () => {
 		if (character.is_preset) return;
 		const existing = (await readStored()).custom_characters ?? [];
 		const idx = existing.findIndex((c) => c.id === character.id);
@@ -137,16 +141,16 @@ export function CharacterProvider({ children }: { children: React.ReactNode }) {
 			? existing.map((c, i) => (i === idx ? character : c))
 			: [...existing, character];
 		await updateSettings({ custom_characters: nextList });
-	}, [readStored, updateSettings]);
+	}), [serial, readStored, updateSettings]);
 
-	const deleteCustom = useCallback(async (id: string) => {
+	const deleteCustom = useCallback((id: string) => serial(async () => {
 		const stored = await readStored();
 		await updateSettings({
 			custom_characters: (stored.custom_characters ?? []).filter((c) => c.id !== id),
 			// If the deleted character was active, fall back to Default.
 			...(stored.active_character_id === id ? { active_character_id: DEFAULT_ID } : {}),
 		});
-	}, [readStored, updateSettings]);
+	}), [serial, readStored, updateSettings]);
 
 	const value = useMemo<CharacterContextValue>(
 		() => ({

@@ -101,11 +101,17 @@ export const GlobalStyles = createGlobalStyle`
     }
   }
 
-  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
-    background: ${tokens.colors.surfaceContainerHighest};
+    background: ${tokens.colors.outlineVariant};
+    border: 2px solid transparent;
+    background-clip: padding-box;
     border-radius: 10px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: ${tokens.colors.outline};
+    background-clip: padding-box;
   }
 
   input:not([disabled]),

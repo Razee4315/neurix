@@ -220,7 +220,7 @@ const ExampleChip = styled.button`
 	background: ${tokens.colors.surfaceContainerLow};
 	color: ${tokens.colors.onSurface};
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	cursor: pointer;
 	transition: all ${tokens.transitions.fast};
 
@@ -272,7 +272,7 @@ const QuantCode = styled.span`
 `;
 
 const QuantBadge = styled.span`
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	text-transform: uppercase;
 	letter-spacing: 0.05em;

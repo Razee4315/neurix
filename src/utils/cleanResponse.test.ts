@@ -52,3 +52,34 @@ describe("cleanResponse", () => {
 		expect(cleanResponse("<|endoftext|>")).toBe("");
 	});
 });
+
+describe("cleanResponse on a reply that talks about template tokens", () => {
+	const chatml = [
+		"ChatML wraps each turn like this:",
+		"",
+		"```",
+		"<|im_start|>user",
+		"Hello<|im_end|>",
+		"```",
+		"",
+		"The model then answers in the assistant turn.",
+	].join("\n");
+
+	it("keeps template tokens written inside a code block", () => {
+		expect(cleanResponse(chatml)).toBe(chatml);
+	});
+
+	it("keeps template tokens written as inline code", () => {
+		const reply = "Llama 3 ends a turn with `<|eot_id|>`, and Gemma with `<end_of_turn>`. Both are special tokens.";
+		expect(cleanResponse(reply)).toBe(reply);
+	});
+
+	it("still cuts a token that leaks after an example", () => {
+		expect(cleanResponse(`${chatml}<|im_end|>\n<|im_start|>user\nleak`)).toBe(chatml);
+	});
+
+	it("cuts a token inside a code block that never closes", () => {
+		expect(cleanResponse("```\ncode\n<|im_end|>\n<|im_start|>user\nleak")).toBe("```\ncode");
+	});
+});
+

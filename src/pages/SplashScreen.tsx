@@ -80,7 +80,7 @@ const BrandName = styled.h1`
 
 const Eyebrow = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
@@ -176,7 +176,7 @@ const SecurityBadge = styled.div`
 
 const BadgeLabel = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	text-transform: uppercase;
 	letter-spacing: 0.08em;
 	color: ${tokens.colors.secondary};

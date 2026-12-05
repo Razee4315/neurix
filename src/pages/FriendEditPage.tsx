@@ -214,7 +214,7 @@ const fieldBase = `
   &::placeholder { color: ${tokens.colors.outline}; }
 
   /* 16px keeps phone browsers from zooming into the field. */
-  @media (pointer: coarse) { font-size: 16px; }
+  @media (pointer: coarse) { font-size: 1rem; }
 `;
 
 const Input = styled.input`

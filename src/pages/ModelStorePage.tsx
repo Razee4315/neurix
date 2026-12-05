@@ -188,7 +188,7 @@ const PickLabel = styled.div`
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  font-size: 10px;
+  font-size: 0.6875rem;
   font-weight: ${tokens.typography.fontWeight.bold};
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -285,7 +285,7 @@ const SectionRow = styled.div`
 `;
 
 const SectionTitle = styled.h2`
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: ${tokens.typography.fontWeight.bold};
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -494,20 +494,22 @@ const FitBadge = styled.span<{ $tone: "good" | "tight" | "slow" }>`
 	display: inline-flex;
 	align-items: center;
 	gap: 0.25rem;
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	padding: 0.175rem 0.45rem;
 	border-radius: ${tokens.borderRadius.sm};
 	white-space: nowrap;
+	/* Good news stays quiet and neutral; colour is kept for the cautions, so
+	   "fits" never reads like the red "may be slow" in clay themes. */
 	color: ${({ $tone }) =>
 		$tone === "good"
-			? tokens.colors.primary
+			? tokens.colors.onSurfaceVariant
 			: $tone === "tight"
 				? tokens.colors.secondary
 				: tokens.colors.error};
 	background: ${({ $tone }) =>
 		$tone === "good"
-			? alpha(tokens.colors.primary, "16")
+			? tokens.colors.surfaceContainerHighest
 			: $tone === "tight"
 				? alpha(tokens.colors.secondary, "18")
 				: alpha(tokens.colors.error, "18")};
@@ -515,7 +517,7 @@ const FitBadge = styled.span<{ $tone: "good" | "tight" | "slow" }>`
 
 const QuantTag = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.medium};
 	padding: 0.15rem 0.45rem;
 	border-radius: ${tokens.borderRadius.sm};
@@ -526,7 +528,7 @@ const QuantTag = styled.span`
 
 const Badge = styled.span<{ $tone: "ok" | "busy" | "muted" }>`
 	flex-shrink: 0;
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
@@ -547,7 +549,7 @@ const Badge = styled.span<{ $tone: "ok" | "busy" | "muted" }>`
 `;
 
 const Tag = styled.span`
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	padding: 0.125rem 0.375rem;
 	border-radius: ${tokens.borderRadius.sm};

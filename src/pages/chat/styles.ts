@@ -44,8 +44,11 @@ export const MessagesArea = styled.div<{ $wide?: boolean; $hero?: boolean }>`
   max-width: ${({ $wide }) => ($wide ? "64rem" : "48rem")};
   margin: 0 auto;
 
-  &::-webkit-scrollbar { width: 0; }
-  scrollbar-width: none;
+  /* Touch screens scroll without a bar; a mouse needs to see where it is. */
+  @media (pointer: coarse) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { width: 0; }
+  }
 `;
 
 export const BubbleWrap = styled.div<{ $role: Message["role"]; $still?: boolean }>`
@@ -170,11 +173,13 @@ export const SourcesLine = styled.div`
    fades in on hover or keyboard focus. Touch devices: collapsed until the
    bubble is long-pressed. */
 
-export const MessageActions = styled.div<{ $open: boolean }>`
+export const MessageActions = styled.div<{ $open: boolean; $hidden?: boolean }>`
   display: flex;
   gap: 0.125rem;
   margin-top: 0.375rem;
   transition: opacity ${tokens.transitions.fast};
+  /* Hidden, not removed, while a reply streams: it keeps its height. */
+  visibility: ${({ $hidden }) => ($hidden ? "hidden" : "visible")};
 
   @media (hover: hover) {
     opacity: ${({ $open }) => ($open ? 1 : 0)};

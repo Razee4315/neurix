@@ -118,3 +118,34 @@ describe("naming helpers", () => {
 		expect(isHtml("markdown")).toBe(false);
 	});
 });
+
+describe("nested fences", () => {
+	const readme = ["# Demo", "", "```bash", "npm install", "", "npm start", "```", "", "Then run it."].join("\n");
+
+	it("keeps a whole README fenced with ````", () => {
+		const reply = `File: README.md\n\`\`\`\`markdown\n${readme}\n\`\`\`\`\n\nSave it next to the code.`;
+		expect(extractFiles(reply, true)).toEqual([
+			{ name: "README.md", language: "markdown", code: readme, complete: true },
+		]);
+	});
+
+	it("doesn't end a file on a fence with an info string", () => {
+		const [file] = extractFiles("File: notes.md\n```md\nUse:\n```python\nprint(1)\n```");
+		expect(file).toMatchObject({ code: "Use:\n```python\nprint(1)", complete: true });
+	});
+
+	it("reads ~~~ fences", () => {
+		expect(extractFiles("File: a.txt\n~~~text\nhi\n~~~")[0]).toMatchObject({ name: "a.txt", code: "hi", complete: true });
+	});
+
+	it("closes a cut-off ```` file with ```` when the model ended the reply", () => {
+		const fixed = fenceBareFiles(`File: README.md\n\`\`\`\`markdown\n${readme}`, true);
+		expect(fixed.endsWith("\n````")).toBe(true);
+		expect(extractFiles(fixed)[0]).toMatchObject({ code: readme, complete: true });
+	});
+
+	it("leaves a ```` README with inner fences alone", () => {
+		const reply = `File: README.md\n\`\`\`\`markdown\n${readme}\n\`\`\`\`\nDone.`;
+		expect(fenceBareFiles(reply, true)).toBe(reply);
+	});
+});

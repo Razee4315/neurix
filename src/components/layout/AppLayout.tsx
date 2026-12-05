@@ -187,10 +187,11 @@ const Content = styled.main`
   min-height: 0;
   animation: ${contentIn} 0.25s ease-out both;
 
-  &::-webkit-scrollbar {
-    width: 0;
+  /* Touch screens scroll without a bar; a mouse needs to see where it is. */
+  @media (pointer: coarse) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { width: 0; }
   }
-  scrollbar-width: none;
 `;
 
 export function AppLayout({ children, title, subtitle, rightActions, hideLogo, back }: AppLayoutProps) {

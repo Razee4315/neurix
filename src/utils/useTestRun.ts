@@ -1,8 +1,8 @@
 import { chatService } from "@/services";
-import type { InferenceRequest } from "@/services/chatService";
+import { type InferenceRequest, InferenceAborted } from "@/services/chatService";
 import type { InferenceEvent } from "@/services/types";
 import { cleanResponse } from "@/utils/cleanResponse";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 
 /**
  * A one-off test reply on the loaded model ("Try it" on the character and
@@ -63,54 +63,101 @@ function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
-export function useTestRun() {
-	const [state, dispatch] = useReducer(testRunReducer, idleTestRun);
-	const runIdRef = useRef(0);
-	const stateRef = useRef(state);
-	stateRef.current = state;
+/** The two calls a test run needs, so the runner can be tested without the app. */
+export interface TestRunService {
+	runInference: (
+		request: InferenceRequest,
+		onEvent: (event: InferenceEvent) => void,
+		signal?: AbortSignal,
+	) => Promise<void>;
+	stopInference: () => Promise<void>;
+}
 
-	const start = useCallback(async (request: InferenceRequest) => {
-		const runId = ++runIdRef.current;
+/**
+ * The side effects of test runs, outside React. Every run gets an id and an
+ * abort signal:
+ * - Stop ends the wait for a busy model (the signal), stops a reply already
+ *   running (`stopInference`), and if the reply only started after that
+ *   (the stop found nothing to stop), stops it again on its first event.
+ * - Leaving the page does the same, whether the run was running or stopping.
+ */
+export function createTestRunner(dispatch: (action: TestRunAction) => void, service: TestRunService) {
+	let lastId = 0;
+	let current: { runId: number; abort: AbortController; stopAsked: boolean; stopResent: boolean } | null = null;
+	const sendStop = () => {
+		service.stopInference().catch(() => {});
+	};
+	/** Ask the current run to stop; false if there is none or it already was. */
+	const halt = (): boolean => {
+		const run = current;
+		if (!run || run.stopAsked) return false;
+		run.stopAsked = true;
+		run.abort.abort();
+		sendStop();
+		return true;
+	};
+
+	const start = async (request: InferenceRequest) => {
+		const run = { runId: ++lastId, abort: new AbortController(), stopAsked: false, stopResent: false };
+		current = run;
+		const { runId } = run;
 		dispatch({ type: "START", runId });
+		const ended = () => {
+			if (current === run) current = null;
+		};
 		const onEvent = (event: InferenceEvent) => {
+			if (current === run && run.stopAsked && !run.stopResent) {
+				run.stopResent = true;
+				sendStop();
+			}
 			switch (event.event) {
 				case "TokenGenerated":
 					dispatch({ type: "TOKEN", runId, token: event.data.token });
 					break;
 				case "GenerationComplete":
+					ended();
 					dispatch({ type: "COMPLETE", runId });
 					break;
 				case "Error":
+					ended();
 					dispatch({ type: "FAILED", runId, error: event.data.message });
 					break;
 				// No history is sent, so ContextTrimmed cannot fire; reasoning is not shown.
 			}
 		};
 		try {
-			await chatService.runInference(request, onEvent);
+			await service.runInference(request, onEvent, run.abort.signal);
 		} catch (err) {
-			dispatch({ type: "FAILED", runId, error: errorText(err) });
+			ended();
+			// Stopped while waiting for the model: nothing ran, so the run just ends.
+			if (err instanceof InferenceAborted) dispatch({ type: "COMPLETE", runId });
+			else dispatch({ type: "FAILED", runId, error: errorText(err) });
 		}
-	}, []);
+	};
 
-	const stop = useCallback(() => {
-		if (stateRef.current.kind !== "running") return;
-		chatService.stopInference().catch(() => {});
-		dispatch({ type: "STOP" });
-	}, []);
+	return {
+		start,
+		stop: () => {
+			if (halt()) dispatch({ type: "STOP" });
+		},
+		/** Clear the reply, stopping it first if it is still being written. */
+		reset: () => {
+			halt();
+			dispatch({ type: "RESET" });
+		},
+		/** The page is closing. */
+		dispose: () => {
+			halt();
+		},
+	};
+}
 
-	/** Clear the reply, stopping it first if it is still being written. */
-	const reset = useCallback(() => {
-		if (stateRef.current.kind === "running") chatService.stopInference().catch(() => {});
-		dispatch({ type: "RESET" });
-	}, []);
+export function useTestRun() {
+	const [state, dispatch] = useReducer(testRunReducer, idleTestRun);
+	const runner = useMemo(() => createTestRunner(dispatch, chatService), []);
 
 	// Stop an in-flight test if the user leaves mid-stream.
-	useEffect(() => {
-		return () => {
-			if (stateRef.current.kind === "running") chatService.stopInference().catch(() => {});
-		};
-	}, []);
+	useEffect(() => () => runner.dispose(), [runner]);
 
 	return {
 		state,
@@ -118,8 +165,8 @@ export function useTestRun() {
 		running: state.kind === "running",
 		text: testRunText(state),
 		error: state.kind === "failed" ? state.error : null,
-		start,
-		stop,
-		reset,
+		start: runner.start,
+		stop: runner.stop,
+		reset: runner.reset,
 	};
 }

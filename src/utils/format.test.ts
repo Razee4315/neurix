@@ -52,7 +52,7 @@ describe("character import limits", () => {
 		});
 
 	it("clamps an oversized reply length instead of rejecting", () => {
-		const result = parseShared(envelope({ max_tokens: 8192 }));
+		const result = parseShared(envelope({ max_tokens: 16384 }));
 		expect(result.ok && result.draft.max_tokens).toBe(LIMITS.maxTokensMax);
 	});
 

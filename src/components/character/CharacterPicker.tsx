@@ -149,8 +149,11 @@ const CloseBtn = styled.button`
 
 const Scroll = styled.div`
   overflow-y: auto;
-  scrollbar-width: none;
-  &::-webkit-scrollbar { width: 0; }
+  /* Touch screens scroll without a bar; a mouse needs to see where it is. */
+  @media (pointer: coarse) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { width: 0; }
+  }
 `;
 
 const SectionLabel = styled.div`
@@ -246,11 +249,12 @@ const MoreBtn = styled.button`
   &:active { transform: scale(0.9); }
 `;
 
+/* In the card's flow, under the text, so a long description never runs
+   under it. */
 const ActiveBadge = styled.span<{ $accent: string }>`
-  position: absolute;
-  bottom: 0.5rem;
-  right: 0.625rem;
-  font-size: 10px;
+  margin-top: auto;
+  align-self: flex-end;
+  font-size: 0.6875rem;
   font-weight: ${tokens.typography.fontWeight.bold};
   letter-spacing: 0.06em;
   text-transform: uppercase;

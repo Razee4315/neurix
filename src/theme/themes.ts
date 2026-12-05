@@ -143,7 +143,8 @@ export const THEMES: readonly ThemeDefinition[] = [
 			tertiary: "#8ab4f8",
 			error: "#ef7a6a",
 			errorContainer: "#5c201a",
-			onError: "#ffffff",
+			// White on this red reads under 3:1, so text on it uses ink.
+			onError: "#1f1e1d",
 		},
 		style: {
 			fonts: { headline: UI, body: UI, label: UI },
@@ -229,7 +230,8 @@ export const THEMES: readonly ThemeDefinition[] = [
 			tertiary: "#d9a48a",
 			error: "#ef7a6a",
 			errorContainer: "#5c201a",
-			onError: "#ffffff",
+			// White on this red reads under 3:1, so text on it uses ink.
+			onError: "#161614",
 		},
 		style: {
 			fonts: { headline: SANS, body: SANS, label: SANS },
@@ -277,12 +279,13 @@ export const THEMES: readonly ThemeDefinition[] = [
 			tertiary: "#ff7a45",
 			error: "#ff5f56",
 			errorContainer: "#7a1410",
-			onError: "#ffffff",
+			// White on this red reads under 3:1, so text on it uses ink.
+			onError: "#2b1a00",
 		},
 		style: {
 			fonts: { headline: MONO, body: MONO, label: MONO },
 			radius: { sm: "0", md: "0", lg: "0", xl: "0", pill: "2px" },
-			backdrop: "radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.6) 100%) no-repeat",
+			backdrop: "none",
 			overlay:
 				"repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.2) 0, rgb(0 0 0 / 0.2) 1px, transparent 1px, transparent 4px)",
 			overlayOpacity: 1,
