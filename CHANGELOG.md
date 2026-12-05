@@ -28,6 +28,9 @@ by a full audit of the engine, the chat and the interface.
 - A malformed model header from Hugging Face is refused instead of crashing the app
 - Downloads paused for WiFi resume on their own; failed downloads say so clearly
 
+### Security
+- Dependency updates for new advisories: `url` 2.5.9, `cookie` 0.18.3 and `quinn-udp` 0.5.16 in the app, `ws` 8.23.1 in the website
+
 ## v0.6.0
 
 A new look on every screen, and connectors: the assistant can read your own
