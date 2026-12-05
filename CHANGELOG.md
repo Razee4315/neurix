@@ -3,6 +3,34 @@
 All notable changes to Neurix. Finding IDs (F-, M-, D-, C-, O-) refer to
 [AUDIT_PROGRESS.md](AUDIT_PROGRESS.md).
 
+## v1.2.0
+
+Graphite is back, replies can run much longer, and a round of fixes found
+by a full audit of the engine, the chat and the interface.
+
+### Interface
+- Graphite (warm graphite, clay accent) is the default and first theme again, and the dark half of Match system; Karakoram is retired and moves to Graphite
+- The clay app icon and logo are back, the artwork trades its teal for clay, Paper returns to rust ink and Deodar to juniper-berry blue, so nothing uses green
+- Inter and JetBrains Mono now ship complete (the bundled files held a single letter), and Text size reaches every label
+- Pages with scripts open in your browser from the preview, where they run in full
+- Thin scrollbars on desktop, a command palette that keeps focus, mermaid diagrams in the theme's own flat colours, readable destructive buttons, no splash glow
+
+### Chat
+- Max Reply Length in Settings (up to 8,192 tokens); the engine gives each reply the room left in the context window, and thinking models keep their thinking budget
+- Continue no longer glues the first word onto the reply
+- Renamed chats keep their names; Edit no longer drops later messages until you send; stopping while sources load no longer corrupts the chat
+- Code fences, inline math, emphasis and `$$...$$` render correctly; Find handles every language; streaming no longer re-renders the whole chat per token
+
+### Engine and data
+- Deleting a chat or turning history off clears the cached prompt; clear-all also deletes the folder index
+- Replies finish sooner: the prompt cache is written after the reply completes, and only when it grew
+- Loading or deleting a model waits for a stopped reply to release the old one
+- A malformed model header from Hugging Face is refused instead of crashing the app
+- Downloads paused for WiFi resume on their own; failed downloads say so clearly
+
+### Security
+- Dependency updates for new advisories: `url` 2.5.9, `cookie` 0.18.3 and `quinn-udp` 0.5.16 in the app, `ws` 8.23.1 in the website
+
 ## v0.6.0
 
 A new look on every screen, and connectors: the assistant can read your own

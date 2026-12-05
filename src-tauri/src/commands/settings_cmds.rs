@@ -18,7 +18,14 @@ pub async fn get_settings(app: AppHandle) -> Result<Settings, String> {
 /// example `last_model_id`, set when a model loads) are never clobbered.
 #[tauri::command]
 pub async fn patch_settings(app: AppHandle, patch: Map<String, Value>) -> Result<Settings, String> {
-    settings::patch(&app, patch)
+    let touches_history = patch.contains_key("save_history");
+    let next = settings::patch(&app, patch)?;
+    // With history off nothing of a chat may stay on disk, and the prompt
+    // cache holds the last one's text as tokens.
+    if settings::drops_prompt_cache(touches_history, &next) {
+        super::history_cmds::clear_prompt_cache(&app).await?;
+    }
+    Ok(next)
 }
 
 #[tauri::command]

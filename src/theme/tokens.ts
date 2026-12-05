@@ -45,7 +45,7 @@ export const tokens = {
 		// Typefaces and corner radii come from the active theme (themes.ts).
 		// The fallbacks are what paints before a theme has been applied.
 		fontFamily: {
-			headline: "var(--font-headline, 'Space Grotesk', sans-serif)",
+			headline: "var(--font-headline, 'Inter', sans-serif)",
 			body: "var(--font-body, 'Inter', sans-serif)",
 			label: "var(--font-label, 'Inter', sans-serif)",
 			mono: "'JetBrains Mono', monospace",

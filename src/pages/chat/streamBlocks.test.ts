@@ -25,3 +25,22 @@ describe("splitStableBlocks", () => {
 		expect(splitStableBlocks("")).toEqual([]);
 	});
 });
+
+describe("splitStableBlocks with nested fences", () => {
+	const readme = ["# Demo", "", "```bash", "npm install", "", "npm start", "```", "", "Then run it."].join("\n");
+
+	it("keeps a ```` block whole when it holds ``` blocks with blank lines", () => {
+		const reply = `Here is the file:\n\n\`\`\`\`markdown\n${readme}\n\`\`\`\`\n\nDone.`;
+		expect(splitStableBlocks(reply)).toEqual(["Here is the file:", `\`\`\`\`markdown\n${readme}\n\`\`\`\``, "Done."]);
+	});
+
+	it("does not end a block on a fence with an info string", () => {
+		const reply = "```text\nexample:\n```python\n\nprint(1)\n```";
+		expect(splitStableBlocks(reply)).toEqual([reply]);
+	});
+
+	it("keeps a ~~~ block whole", () => {
+		const reply = "~~~\na\n\nb\n~~~";
+		expect(splitStableBlocks(reply)).toEqual([reply]);
+	});
+});

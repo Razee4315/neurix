@@ -108,7 +108,7 @@ const Pill = styled.span<{ $active: boolean }>`
 
 const TabLabel = styled.span<{ $active: boolean }>`
   font-family: ${tokens.typography.fontFamily.label};
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: ${({ $active }) =>
 		$active ? tokens.typography.fontWeight.bold : tokens.typography.fontWeight.medium};
   line-height: 1;

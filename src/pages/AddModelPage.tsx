@@ -51,7 +51,7 @@ const QUANT_GUIDE = [
 		code: "Q8_0",
 		badge: "Near-lossless 8-bit",
 		summary:
-			"8-bit weights (~2× the memory of Q4_K_M). Matches unquantized quality, but requires twice the memory bandwidth—best with GPU layer offload.",
+			"8-bit weights (~2× the memory of Q4_K_M). Matches unquantized quality, but requires twice the memory bandwidth, so it runs best with GPU layer offload.",
 	},
 	{
 		code: "IQ4_XS",
@@ -220,7 +220,7 @@ const ExampleChip = styled.button`
 	background: ${tokens.colors.surfaceContainerLow};
 	color: ${tokens.colors.onSurface};
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	cursor: pointer;
 	transition: all ${tokens.transitions.fast};
 
@@ -272,7 +272,7 @@ const QuantCode = styled.span`
 `;
 
 const QuantBadge = styled.span`
-	font-size: 10px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	text-transform: uppercase;
 	letter-spacing: 0.05em;

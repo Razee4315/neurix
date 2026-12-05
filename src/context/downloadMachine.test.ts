@@ -4,6 +4,7 @@ import {
 	type DownloadAction,
 	type DownloadsState,
 	MESSAGES,
+	awaitsWifi,
 	downloadsReducer,
 	initialDownloads,
 	toDownloadState,
@@ -172,6 +173,30 @@ describe("download machine: current behaviour", () => {
 		expect(downloadsReducer(downloading(), { type: "CANCEL", modelId: "m1" }).entries).toEqual({});
 		expect(downloadsReducer(downloading(), { type: "REMOVE", modelId: "m1" }).entries).toEqual({});
 	});
+
+	it("a transfer that breaks mid-download keeps its bytes for the retry", () => {
+		let s = downloading();
+		s = downloadsReducer(s, native(s, { event: "Progress", data: { bytes_downloaded: 600, total_bytes: 1000, speed_bps: 5 } }));
+		s = downloadsReducer(s, native(s, { event: "Failed", data: { error: "Download interrupted." } }));
+		expect(entry(s).downloadedBytes).toBe(600);
+		s = downloadsReducer(s, { type: "START", model: model() });
+		expect(entry(s)).toMatchObject({ phase: { kind: "checking" }, downloadedBytes: 600 });
+	});
+
+	it("a late 'use this connection' while a resume is queued still counts", () => {
+		let s = downloading();
+		s = downloadsReducer(s, { type: "PAUSE", modelId: "m1" });
+		s = downloadsReducer(s, { type: "START", model: model() });
+		const next = downloadsReducer(s, { type: "START", model: model(), allowMobileData: true });
+		expect(next).not.toBe(s);
+		expect(entry(next).allowMobileData).toBe(true);
+	});
+
+	it("a download blocked by the WiFi rule stays blocked while WiFi is still away", () => {
+		let s = run({ type: "START", model: model() });
+		s = downloadsReducer(s, { type: "CHECK_BLOCKED_BY_WIFI", modelId: "m1", attempt: entry(s).attempt, message: MESSAGES.onMobileData });
+		expect(downloadsReducer(s, { type: "WIFI_LOST" })).toBe(s);
+	});
 });
 
 describe("download machine: fixed bugs", () => {
@@ -216,7 +241,7 @@ describe("download machine: fixed bugs", () => {
 		let s = downloading();
 		s = downloadsReducer(s, { type: "PAUSE", modelId: "m1" });
 		s = downloadsReducer(s, { type: "START", model: model() });
-		expect(entry(s).phase).toEqual({ kind: "pausing", reason: "user", resume: true });
+		expect(entry(s).phase).toEqual({ kind: "pausing", reason: "user", resume: true, from: "downloading" });
 		s = downloadsReducer(s, native(s, { event: "Cancelled" }));
 		expect(entry(s).phase).toEqual({ kind: "checking" });
 	});
@@ -262,5 +287,64 @@ describe("download machine: fixed bugs", () => {
 		s = downloadsReducer(s, { type: "CANCEL", modelId: "m1" });
 		s = downloadsReducer(s, { type: "START", model: model() });
 		expect(entry(s).attempt).toBeGreaterThan(first);
+	});
+
+	it("a second pause while a user pause is stopping changes nothing", () => {
+		let s = downloading();
+		s = downloadsReducer(s, { type: "PAUSE", modelId: "m1" });
+		expect(downloadsReducer(s, { type: "PAUSE", modelId: "m1" })).toBe(s);
+	});
+
+	it("a second start while a resume is already queued changes nothing", () => {
+		let s = downloading();
+		s = downloadsReducer(s, { type: "PAUSE", modelId: "m1" });
+		s = downloadsReducer(s, { type: "START", model: model() });
+		expect(downloadsReducer(s, { type: "START", model: model() })).toBe(s);
+	});
+
+	it("a download blocked by the WiFi rule starts on its own when WiFi is back", () => {
+		let s = run({ type: "START", model: model() });
+		s = downloadsReducer(s, { type: "CHECK_BLOCKED_BY_WIFI", modelId: "m1", attempt: entry(s).attempt, message: MESSAGES.onMobileData });
+		expect(view(s).blockedByWifi).toBe(true);
+		// The provider watches the network only while something awaits WiFi.
+		expect(awaitsWifi(entry(s).phase)).toBe(true);
+		s = downloadsReducer(s, { type: "WIFI_BACK" });
+		expect(entry(s)).toMatchObject({ phase: { kind: "checking" }, allowMobileData: false });
+		expect(toLaunch(s, new Map())).toHaveLength(1);
+	});
+
+	it("downloading a model again after it finished starts from nothing, not 100%", () => {
+		let s = downloading();
+		s = downloadsReducer(s, native(s, { event: "Progress", data: { bytes_downloaded: 1000, total_bytes: 1000, speed_bps: 1 } }));
+		s = downloadsReducer(s, native(s, { event: "Verifying" }));
+		s = downloadsReducer(s, native(s, { event: "Finished" }));
+		s = downloadsReducer(s, { type: "START", model: model() });
+		expect(entry(s)).toMatchObject({ phase: { kind: "checking" }, downloadedBytes: 0 });
+	});
+
+	it("a file that failed its checks is gone: the retry starts from nothing, not 100%", () => {
+		let s = downloading();
+		s = downloadsReducer(s, native(s, { event: "Progress", data: { bytes_downloaded: 1000, total_bytes: 1000, speed_bps: 1 } }));
+		s = downloadsReducer(s, native(s, { event: "Verifying" }));
+		s = downloadsReducer(s, native(s, { event: "Failed", data: { error: "checksum mismatch" } }));
+		expect(entry(s).downloadedBytes).toBe(0);
+		s = downloadsReducer(s, { type: "START", model: model() });
+		expect(entry(s).downloadedBytes).toBe(0);
+	});
+
+	it("a failed check while WiFi is lost is a real failure, not 'paused, will resume'", () => {
+		const err = "The downloaded file is corrupt (checksum mismatch). Please download it again.";
+		// WiFi lost during verification.
+		let s = downloading();
+		s = downloadsReducer(s, native(s, { event: "Verifying" }));
+		s = downloadsReducer(s, { type: "WIFI_LOST" });
+		s = downloadsReducer(s, native(s, { event: "Failed", data: { error: err } }));
+		expect(view(s)).toMatchObject({ status: "failed", error: err });
+		// WiFi lost just before verification began.
+		s = downloading();
+		s = downloadsReducer(s, { type: "WIFI_LOST" });
+		s = downloadsReducer(s, native(s, { event: "Verifying" }));
+		s = downloadsReducer(s, native(s, { event: "Failed", data: { error: err } }));
+		expect(view(s)).toMatchObject({ status: "failed", error: err });
 	});
 });

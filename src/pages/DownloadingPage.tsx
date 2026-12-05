@@ -50,7 +50,7 @@ const ModelName = styled.span`
 
 const QuantPill = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	padding: 0.15rem 0.5rem;
 	border-radius: ${tokens.borderRadius.sm};
 	background: ${tokens.colors.surfaceContainerHigh};
@@ -110,11 +110,12 @@ const BarTrack = styled.div`
 	overflow: hidden;
 `;
 
-const BarFill = styled.div<{ $pct: number }>`
+const BarFill = styled.div<{ $pct: number; $failed?: boolean }>`
 	height: 100%;
 	width: ${({ $pct }) => $pct}%;
 	border-radius: ${tokens.borderRadius.circle};
-	background: ${tokens.colors.primary};
+	/* A failed download is not progress: the bar goes to the error tone. */
+	background: ${({ $failed }) => ($failed ? tokens.colors.error : tokens.colors.primary)};
 	animation: ${fillIn} 0.8s ease-out both;
 	transition: width 0.36s ease-out;
 `;
@@ -215,8 +216,6 @@ const ActionBtn = styled.button<{ $variant?: "danger" | "primary" }>`
   border-radius: ${tokens.borderRadius.md};
   font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.bold};
-  text-transform: uppercase;
-  letter-spacing: ${tokens.typography.letterSpacing.wider};
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -349,13 +348,15 @@ export function DownloadingPage() {
 	const pct = totalBytes > 0 ? Math.min(100, (downloaded / totalBytes) * 100) : 0;
 
 	const handleCancel = async () => {
+		const failed = status === "failed";
 		const ok = await showConfirm({
-			title: "Cancel download",
-			message:
-				downloaded > 0
+			title: failed ? "Discard download" : "Cancel download",
+			message: failed
+				? `Delete what was downloaded of ${model.name}? You can download it again from the store.`
+				: downloaded > 0
 					? `Stop downloading ${model.name} and delete the ${formatBytes(downloaded)} downloaded so far? To keep your progress, pause instead.`
 					: `Stop downloading ${model.name}?`,
-			confirmLabel: "Cancel download",
+			confirmLabel: failed ? "Discard" : "Cancel download",
 			cancelLabel: "Keep it",
 			danger: true,
 		});
@@ -404,7 +405,7 @@ export function DownloadingPage() {
 						aria-valuemax={100}
 						aria-valuenow={Math.round(pct)}
 					>
-						<BarFill $pct={pct} />
+						<BarFill $pct={pct} $failed={status === "failed"} />
 					</BarTrack>
 
 					<BarInfo>
@@ -509,7 +510,7 @@ export function DownloadingPage() {
 
 				{(status === "paused" || status === "failed") && (
 					<ActionRow>
-						{dl?.blockedByWifi ? (
+						{dl?.blockedByWifi && (
 							<ActionBtn
 								type="button"
 								$variant="primary"
@@ -518,12 +519,16 @@ export function DownloadingPage() {
 								<Icon name="download" size={16} />
 								Use this connection
 							</ActionBtn>
-						) : (
-							<ActionBtn type="button" $variant="primary" onClick={() => resumeDownload(model)}>
-								<Icon name={status === "failed" ? "refresh" : "play_arrow"} size={16} />
-								{status === "failed" ? "Try again" : "Resume"}
-							</ActionBtn>
 						)}
+						{/* Blocked by WiFi too: once on WiFi, Resume goes ahead without allowing mobile data. */}
+						<ActionBtn
+							type="button"
+							$variant={dl?.blockedByWifi ? undefined : "primary"}
+							onClick={() => resumeDownload(model)}
+						>
+							<Icon name={status === "failed" ? "refresh" : "play_arrow"} size={16} />
+							{status === "failed" ? "Try again" : "Resume"}
+						</ActionBtn>
 						<ActionBtn type="button" $variant="danger" onClick={handleCancel}>
 							Cancel
 						</ActionBtn>

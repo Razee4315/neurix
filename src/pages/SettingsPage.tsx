@@ -12,7 +12,7 @@ import { clearChatAssignments } from "@/utils/chatMeta";
 import type { BenchmarkResult, KvCacheQuant, Settings } from "@/services/types";
 import { chatService, dataService, historyService, settingsService } from "@/services";
 import { alpha } from "@/theme/alpha";
-import { FONT_SCALES, type FontSize, isFontSize } from "@/theme/themes";
+import { DEFAULT_THEME_ID, FONT_SCALES, type FontSize, isFontSize } from "@/theme/themes";
 import { isMac, isMobile, vibrate } from "@/utils/platform";
 import { type Prefs, setPref, usePrefs } from "@/utils/prefs";
 import { tokens } from "@/theme/tokens";
@@ -240,6 +240,7 @@ const Result = styled.div`
 `;
 
 const CONTEXT_CHOICES = [0, 2048, 4096, 8192, 16384, 32768];
+const REPLY_CHOICES = [512, 1024, 2048, 4096, 8192];
 const THREAD_CHOICES = Array.from({ length: 17 }, (_, i) => i);
 
 /** A plain-language read of a writing speed, in tokens per second. */
@@ -509,6 +510,7 @@ export function SettingsPage() {
 
 	const engineBusy = reloading || testing;
 	const contextSize = current("context_size") ?? 0;
+	const maxReplyTokens = current("max_tokens") ?? 512;
 	const gpuLayers = current("gpu_layers") ?? 0;
 	const toggleRow = (key: ToggleKey, icon: string, title: string, sub: string, defaultOn = false) => {
 		const enabled = current(key) ?? defaultOn;
@@ -608,7 +610,7 @@ export function SettingsPage() {
 			<Page>
 				<SectionHeading><Icon name="palette" size={18} color={tokens.colors.primary} />Appearance</SectionHeading>
 				<AppearancePanel>
-					<ThemePicker value={current("theme") ?? "karakoram"} onChange={(theme) => save({ theme })} />
+					<ThemePicker value={current("theme") ?? DEFAULT_THEME_ID} onChange={(theme) => save({ theme })} />
 					<SizeLabel>Text size</SizeLabel>
 					<Segments role="radiogroup" aria-label="Text size">
 						{(Object.keys(FONT_SCALES) as FontSize[]).map((size) => (
@@ -652,6 +654,26 @@ export function SettingsPage() {
 							{!CONTEXT_CHOICES.includes(contextSize) && <option value={contextSize}>{contextSize.toLocaleString()} tokens</option>}
 							{CONTEXT_CHOICES.map((value) => (
 								<option key={value} value={value}>{value ? `${value.toLocaleString()} tokens` : "Auto"}</option>
+							))}
+						</EngineControl>
+					</EngineRow>
+					<EngineRow>
+						<RowText>
+							<RowTitle as="label" htmlFor="max-reply-tokens">Max Reply Length</RowTitle>
+							<RowSub id="max-reply-tokens-help">
+								Longest reply the assistant may write. A character that asks for more keeps its own; on a computer at least 2,048. Bounded by the room left in the context window.
+							</RowSub>
+						</RowText>
+						<EngineControl
+							id="max-reply-tokens"
+							aria-describedby="max-reply-tokens-help"
+							value={maxReplyTokens}
+							disabled={"max_tokens" in pending}
+							onChange={(event) => void save({ max_tokens: Number(event.target.value) })}
+						>
+							{!REPLY_CHOICES.includes(maxReplyTokens) && <option value={maxReplyTokens}>{maxReplyTokens.toLocaleString()} tokens</option>}
+							{REPLY_CHOICES.map((value) => (
+								<option key={value} value={value}>{value.toLocaleString()} tokens</option>
 							))}
 						</EngineControl>
 					</EngineRow>

@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use crate::inference::engine::{prompt_cache_epoch, GenerationRequest, InferenceEvent, LoadedModel};
 use crate::model_slot::Ticket;
 use crate::settings::MAX_REPLY_TOKENS;
-use crate::state::{ActiveModel, ModelOps, SharedState};
+use crate::state::{ActiveModel, ModelOps, SharedState, MODEL_RETURNED};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatHistoryEntry {
@@ -53,14 +53,21 @@ async fn checkout_model(
 /// Put a checked-out model back, unless the user switched, unloaded or
 /// reloaded models while it was out: then it is simply dropped.
 async fn return_model(state: &State<'_, SharedState>, ticket: Ticket, model: LoadedModel) {
-    let stale = state.lock().await.model.checkin(ticket, model);
-    drop(stale);
+    {
+        let mut s = state.lock().await;
+        // A stale copy is freed under the lock: a load waiting for the slot
+        // to leave `Releasing` must not start while these weights are held.
+        let stale = s.model.checkin(ticket, model);
+        drop(stale);
+    }
+    MODEL_RETURNED.notify_waiters();
 }
 
 /// The blocking task panicked and took the model with it. Clear the active
 /// marker so the UI offers to load a model again.
 async fn model_lost(state: &State<'_, SharedState>, ticket: Ticket) {
     state.lock().await.model.lost(ticket);
+    MODEL_RETURNED.notify_waiters();
 }
 
 #[tauri::command]

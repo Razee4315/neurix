@@ -8,6 +8,7 @@ import { alpha } from "@/theme/alpha";
 import { SYSTEM_THEME_ID, THEMES } from "@/theme/themes";
 import { tokens } from "@/theme/tokens";
 import { rankMatches } from "@/utils/fuzzy";
+import { useFocusTrap } from "@/utils/useFocusTrap";
 import { isMac } from "@/utils/platform";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -170,6 +171,9 @@ export function CommandPalette() {
 	const [modelEntries, setModelEntries] = useState<Entry[]>([]);
 	const returnFocus = useRef<HTMLElement | null>(null);
 	const listRef = useRef<HTMLDivElement>(null);
+	const panelRef = useRef<HTMLDivElement>(null);
+	// Keep Tab inside the palette while it is open, like the other dialogs.
+	useFocusTrap(panelRef, open);
 
 	const newChat = useCallback(() => navigate("/chat", { state: { freshChat: true } }), [navigate]);
 
@@ -399,10 +403,8 @@ export function CommandPalette() {
 	if (!open) return null;
 
 	const onKeyDown = (e: React.KeyboardEvent) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			close();
-		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+		// Escape is handled on the panel, so it works wherever focus is.
+		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
 			const by = e.key === "ArrowDown" ? 1 : -1;
 			setActive((i) => (shown.length === 0 ? 0 : (i + by + shown.length) % shown.length));
@@ -414,7 +416,20 @@ export function CommandPalette() {
 
 	return (
 		<Backdrop onMouseDown={close}>
-			<Panel role="dialog" aria-label="Command palette" onMouseDown={(e) => e.stopPropagation()}>
+			<Panel
+				ref={panelRef}
+				role="dialog"
+				aria-modal="true"
+				aria-label="Command palette"
+				onMouseDown={(e) => e.stopPropagation()}
+				onKeyDown={(e) => {
+					// Esc closes from anywhere in the panel, not only the search box.
+					if (e.key === "Escape") {
+						e.preventDefault();
+						close();
+					}
+				}}
+			>
 				<SearchRow>
 					<Icon name="search" size={18} />
 					<SearchField
@@ -444,6 +459,7 @@ export function CommandPalette() {
 								id={`palette-${entry.id}`}
 								type="button"
 								role="option"
+								tabIndex={-1}
 								aria-selected={i === active}
 								$active={i === active}
 								onMouseMove={() => setActive(i)}

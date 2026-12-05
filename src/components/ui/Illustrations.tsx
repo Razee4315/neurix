@@ -4,8 +4,9 @@ import styled from "styled-components";
 /**
  * Artwork.
  *
- * The hero, onboarding and two empty states use the bespoke Karakoram
- * paintings in `public/assets/art`. They sit in flat frames with a 1px
+ * The hero, onboarding and two empty states use the bespoke mountain
+ * paintings in `public/assets/art`, in warm graphite with clay accents to
+ * match the default Graphite theme. They sit in flat frames with a 1px
  * hairline in the theme's outline color, so they belong to whichever theme
  * is active. The remaining empty states are small flat SVGs whose colors
  * come from the theme's CSS variables. Nothing loops or floats while idle

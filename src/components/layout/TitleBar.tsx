@@ -230,8 +230,8 @@ const Chip = styled.span<{ $warming: boolean }>`
 `;
 
 /**
- * A quiet pill showing what the engine is doing: brass and breathing while a
- * model warms up, a teal dot with its KV precision once it is ready. Hidden
+ * A quiet pill showing what the engine is doing: the secondary tone and breathing while a
+ * model warms up, an accent dot with its KV precision once it is ready. Hidden
  * when nothing is loaded, and on phones (the chat header says it there).
  */
 export function EngineStatusChip() {

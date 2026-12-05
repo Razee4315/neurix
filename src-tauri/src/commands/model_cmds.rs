@@ -13,7 +13,7 @@ use crate::models::catalog::{ModelInfo, Reasoning};
 use crate::models::download::{self, DownloadEvent};
 use crate::models::manager::{self, DownloadedModel, PartialDownload};
 use crate::settings;
-use crate::state::{ActiveModel, ModelOps, SharedState};
+use crate::state::{wait_for_release, ActiveModel, ModelOps, SharedState};
 
 /// Below this much RAM a large context is a real risk of the system killing
 /// the app, so the automatic setting stays at 4,096 tokens.
@@ -178,6 +178,9 @@ pub async fn delete_model(
     };
     // Free the weights outside the state lock.
     drop(freed);
+    // A stopped reply may still hold it open; Windows cannot delete a
+    // mapped file.
+    wait_for_release(&state).await;
 
     info!("Deleting model: {}", model_id);
     manager::delete_model(&models_dir(&app)?, &model_id).await?;
@@ -221,6 +224,9 @@ pub async fn load_model(
         s.model.clear()
     };
     drop(freed);
+    // A reply that was using the old model gives it back when it sees the
+    // cancel; read the new one only after that.
+    wait_for_release(&state).await;
 
     let model_path = models_dir(&app)?.join(&model_id).join("model.gguf");
     if !model_path.exists() {

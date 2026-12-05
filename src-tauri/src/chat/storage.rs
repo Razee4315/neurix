@@ -1,4 +1,8 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use log::info;
@@ -115,7 +119,7 @@ fn validate_id(id: &str) -> Result<(), String> {
 /// The fields needed to list a conversation. Deserialising into this
 /// instead of `Conversation` lets serde skip over the message bodies, so
 /// listing does not allocate every message of every chat.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct ConversationHeader {
     id: String,
     title: String,
@@ -142,7 +146,9 @@ impl ConversationHeader {
     }
 }
 
-async fn read_json_files(chats_dir: &Path) -> Result<Vec<String>, String> {
+/// The conversation files in the folder. Their contents are read one at a
+/// time by the callers, so a long history is never all in memory at once.
+async fn json_files(chats_dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     if !chats_dir.exists() {
         return Ok(files);
@@ -151,36 +157,101 @@ async fn read_json_files(chats_dir: &Path) -> Result<Vec<String>, String> {
     while let Some(entry) = entries.next_entry().await.map_err(|e| e.to_string())? {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
-            if let Ok(data) = fs::read_to_string(&path).await {
-                files.push(data);
-            }
+            files.push(path);
         }
     }
     Ok(files)
 }
 
-pub async fn list_conversations(chats_dir: &Path) -> Result<Vec<ConversationMeta>, String> {
-    let mut result: Vec<ConversationMeta> = read_json_files(chats_dir)
-        .await?
-        .iter()
-        .filter_map(|data| serde_json::from_str::<ConversationHeader>(data).ok())
-        .map(|header| header.into_meta(None))
-        .collect();
+/// When a file was last written, and its length. A save always writes a new
+/// file (temp file, then rename), so an unchanged stamp means unchanged text.
+type FileStamp = (SystemTime, u64);
 
+type HeaderCache = Mutex<HashMap<PathBuf, (FileStamp, ConversationHeader)>>;
+
+/// Headers of the conversation files already read, so listing the chats
+/// (which the sidebar does after every save) reads only what changed.
+fn header_cache() -> &'static HeaderCache {
+    static CACHE: OnceLock<HeaderCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+async fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = fs::metadata(path).await.ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+/// The header of one conversation file, from the cache when the file has
+/// not changed since it was read. `None` when the file is gone or unreadable.
+async fn read_header(path: &Path) -> Option<ConversationHeader> {
+    let stamp = file_stamp(path).await?;
+    let cached = {
+        let cache = header_cache().lock().unwrap_or_else(|e| e.into_inner());
+        cache.get(path).filter(|(seen, _)| *seen == stamp).map(|(_, header)| header.clone())
+    };
+    if cached.is_some() {
+        return cached;
+    }
+    let data = fs::read_to_string(path).await.ok()?;
+    let header = serde_json::from_str::<ConversationHeader>(&data).ok()?;
+    // Stored under the stamp read before the text: if the file changed in
+    // between, the stamps differ next time and it is simply read again.
+    remember_header(path, stamp, header.clone());
+    Some(header)
+}
+
+fn remember_header(path: &Path, stamp: FileStamp, header: ConversationHeader) {
+    let mut cache = header_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.insert(path.to_path_buf(), (stamp, header));
+}
+
+fn forget_header(path: &Path) {
+    let mut cache = header_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.remove(path);
+}
+
+pub async fn list_conversations(chats_dir: &Path) -> Result<Vec<ConversationMeta>, String> {
+    let mut result = Vec::new();
+    for path in json_files(chats_dir).await? {
+        if let Some(header) = read_header(&path).await {
+            result.push(header.into_meta(None));
+        }
+    }
     result.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     Ok(result)
 }
 
+/// Lowercase for matching, one character at a time, folding the Greek final
+/// sigma into the plain one (whole-string lowercasing picks between them by
+/// position, which a per-character pass cannot).
+fn fold_char(c: char, out: &mut String) {
+    for lower in c.to_lowercase() {
+        out.push(if lower == 'ς' { 'σ' } else { lower });
+    }
+}
+
 /// Cut a short excerpt around the first match, on character boundaries.
 fn snippet_around(content: &str, query_lower: &str) -> Option<String> {
-    let lower = content.to_lowercase();
-    let byte_pos = lower.find(query_lower)?;
-    // Work in characters: lowercasing can change byte lengths, so the byte
-    // offset is only used to locate the match in the lowercased copy.
-    let match_char = lower[..byte_pos].chars().count();
+    let mut query = String::with_capacity(query_lower.len());
+    query_lower.chars().for_each(|c| fold_char(c, &mut query));
+    if query.is_empty() {
+        return None;
+    }
+    // Lowercasing can turn one character into several ('İ' becomes two), so
+    // a position in the lowercased copy is not one in the original. Keep,
+    // for every byte of the copy, the original character it came from.
+    let mut lower = String::with_capacity(content.len());
+    let mut origin: Vec<usize> = Vec::with_capacity(content.len());
+    for (index, c) in content.chars().enumerate() {
+        fold_char(c, &mut lower);
+        origin.resize(lower.len(), index);
+    }
+    let byte_pos = lower.find(&query)?;
+    let match_char = origin[byte_pos];
+    let match_end = origin[byte_pos + query.len() - 1] + 1;
     let chars: Vec<char> = content.chars().collect();
     let start = match_char.saturating_sub(40).min(chars.len());
-    let end = (match_char + query_lower.chars().count() + 60).min(chars.len());
+    let end = (match_end + 60).min(chars.len());
     let mut out: String = chars[start..end]
         .iter()
         .map(|c| if c.is_whitespace() { ' ' } else { *c })
@@ -206,10 +277,14 @@ pub async fn search_conversations(
     }
 
     let mut result = Vec::new();
-    for data in read_json_files(chats_dir).await? {
+    for path in json_files(chats_dir).await? {
+        let Ok(data) = fs::read_to_string(&path).await else {
+            continue;
+        };
         let Ok(conv) = serde_json::from_str::<Conversation>(&data) else {
             continue;
         };
+        drop(data);
         let snippet = conv
             .messages
             .iter()
@@ -244,15 +319,19 @@ pub async fn load_conversation(chats_dir: &Path, id: &str) -> Result<Option<Conv
 }
 
 pub async fn load_all(chats_dir: &Path) -> Result<Vec<Conversation>, String> {
-    Ok(read_json_files(chats_dir)
-        .await?
-        .iter()
-        .filter_map(|data| serde_json::from_str::<Conversation>(data).ok())
-        .collect())
+    let mut all = Vec::new();
+    for path in json_files(chats_dir).await? {
+        if let Ok(data) = fs::read_to_string(&path).await {
+            if let Ok(conv) = serde_json::from_str::<Conversation>(&data) {
+                all.push(conv);
+            }
+        }
+    }
+    Ok(all)
 }
 
 /// Ceilings for what one conversation may hold on disk. The app itself stays
-/// far below them (a reply is at most 2048 tokens, a draft 16k characters);
+/// far below them (a reply is at most 8192 tokens, a draft 16k characters);
 /// they exist for conversations that arrive in an imported backup, where a
 /// single huge line would otherwise freeze the chat view that renders it.
 const MAX_TITLE: usize = 200;
@@ -342,20 +421,37 @@ pub async fn save_conversation(chats_dir: &Path, conversation: &Conversation) ->
     // every save, so keep the original creation time from disk.
     let mut to_write = conversation.clone();
     bound(&mut to_write);
-    if let Ok(existing) = fs::read_to_string(&path).await {
-        if let Ok(header) = serde_json::from_str::<ConversationHeader>(&existing) {
-            to_write.created_at = header.created_at;
-        }
+    if let Some(header) = read_header(&path).await {
+        to_write.created_at = header.created_at;
     }
 
     let data = serde_json::to_string_pretty(&to_write).map_err(|e| e.to_string())?;
     // Write to a temp file and rename, so a crash mid-write cannot leave a
     // truncated conversation behind.
-    let tmp = chats_dir.join(format!("{}.json.tmp", conversation.id));
-    fs::write(&tmp, data).await.map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).await.map_err(|e| e.to_string())?;
+    let tmp = temp_path(chats_dir, &conversation.id);
+    if let Err(e) = fs::write(&tmp, data).await {
+        let _ = fs::remove_file(&tmp).await;
+        return Err(e.to_string());
+    }
+    if let Err(e) = fs::rename(&tmp, &path).await {
+        let _ = fs::remove_file(&tmp).await;
+        return Err(e.to_string());
+    }
+    // The cached header, if any, no longer matches the file's stamp, so the
+    // next listing reads this one file again.
     Ok(())
 }
+
+/// A temp file name no other save uses. Two saves of one chat can run at
+/// once (a rename from the sidebar during a reply's checkpoint save); with a
+/// shared name one could rename the other's half-written file into place,
+/// and then fail itself.
+fn temp_path(chats_dir: &Path, id: &str) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    chats_dir.join(format!("{id}.{}-{n}.json.tmp", std::process::id()))
+}
+
 
 pub async fn delete_conversation(chats_dir: &Path, id: &str) -> Result<(), String> {
     validate_id(id)?;
@@ -364,6 +460,7 @@ pub async fn delete_conversation(chats_dir: &Path, id: &str) -> Result<(), Strin
         fs::remove_file(&path).await.map_err(|e| e.to_string())?;
         info!("Deleted conversation: {}", id);
     }
+    forget_header(&path);
     Ok(())
 }
 
@@ -371,6 +468,7 @@ pub async fn clear_all(chats_dir: &Path) -> Result<(), String> {
     if chats_dir.exists() {
         fs::remove_dir_all(chats_dir).await.map_err(|e| e.to_string())?;
         fs::create_dir_all(chats_dir).await.map_err(|e| e.to_string())?;
+        header_cache().lock().unwrap_or_else(|e| e.into_inner()).clear();
         info!("Cleared all conversations");
     }
     Ok(())
@@ -379,10 +477,91 @@ pub async fn clear_all(chats_dir: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bound, snippet_around, validate_id, ChatMessage, Conversation, MessageRole,
-        MAX_MESSAGES, MAX_MESSAGE_BYTES,
+        bound, list_conversations, save_conversation, snippet_around, temp_path, validate_id,
+        ChatMessage, Conversation, MessageRole, MAX_MESSAGES, MAX_MESSAGE_BYTES,
     };
     use chrono::{Duration, Utc};
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("neurix-chats-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn conversation(id: &str, title: &str) -> Conversation {
+        let now = Utc::now();
+        Conversation {
+            id: id.to_string(),
+            title: title.to_string(),
+            model_id: "m".to_string(),
+            model_name: "M".to_string(),
+            character_id: None,
+            character_name: None,
+            created_at: now,
+            updated_at: now,
+            messages: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn listing_follows_every_save_and_keeps_the_creation_time() {
+        let dir = temp_dir("list");
+        tauri::async_runtime::block_on(async {
+            let mut first = conversation("c1", "First");
+            first.created_at = Utc::now() - Duration::days(3);
+            save_conversation(&dir, &first).await.unwrap();
+            save_conversation(&dir, &conversation("c2", "Second")).await.unwrap();
+            let titles: Vec<String> =
+                list_conversations(&dir).await.unwrap().into_iter().map(|m| m.title).collect();
+            assert_eq!(titles.len(), 2);
+
+            // Renamed, and listed again: the cached header must not win.
+            let mut renamed = conversation("c1", "Renamed chat");
+            renamed.updated_at = Utc::now() + Duration::seconds(-1);
+            save_conversation(&dir, &renamed).await.unwrap();
+            let list = list_conversations(&dir).await.unwrap();
+            let c1 = list.iter().find(|m| m.id == "c1").unwrap();
+            assert_eq!(c1.title, "Renamed chat");
+
+            // The first save's creation time survived the resave.
+            let text = std::fs::read_to_string(dir.join("c1.json")).unwrap();
+            let stored: Conversation = serde_json::from_str(&text).unwrap();
+            assert_eq!(stored.created_at, first.created_at);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_saves_of_one_chat_use_their_own_temp_files() {
+        let dir = temp_dir("race");
+        assert_ne!(temp_path(&dir, "c1"), temp_path(&dir, "c1"));
+        tauri::async_runtime::block_on(async {
+            let a = conversation("c1", "A");
+            let b = conversation("c1", "B");
+            let (ra, rb) = tokio::join!(save_conversation(&dir, &a), save_conversation(&dir, &b));
+            assert!(ra.is_ok() && rb.is_ok(), "{ra:?} {rb:?}");
+        });
+        let text = std::fs::read_to_string(dir.join("c1.json")).unwrap();
+        let stored: Conversation = serde_json::from_str(&text).unwrap();
+        assert!(stored.title == "A" || stored.title == "B");
+        let leftovers = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(leftovers, 1, "temp files left behind");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn snippet_stays_on_the_match_when_lowercasing_adds_characters() {
+        // 'İ' lowercases to two characters; 120 of them pushed the excerpt
+        // 120 characters past the match, so it showed none of it.
+        let content = format!("{}glacier", "İ".repeat(120));
+        let snip = snippet_around(&content, "glacier").unwrap();
+        assert!(snip.contains("glacier"), "{snip}");
+        // Greek final sigma, written either way, still matches.
+        assert!(snippet_around("ΟΔΟΣ ΚΑΡΑΚΟΡΑΜ", "οδος").is_some());
+        assert!(snippet_around("οδοσ", "οδος").is_some());
+    }
 
     #[test]
     fn bound_clamps_an_imported_conversation() {

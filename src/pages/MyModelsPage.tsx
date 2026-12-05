@@ -63,7 +63,7 @@ const BentoTitle = styled.h2`
 	display: inline-flex;
 	align-items: center;
 	gap: 0.375rem;
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.bold};
 	text-transform: uppercase;
 	letter-spacing: 0.12em;
@@ -75,7 +75,7 @@ const EngineStatusChip = styled.span<{ $active: boolean }>`
 	align-items: center;
 	gap: 0.3rem;
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	font-weight: ${tokens.typography.fontWeight.semibold};
 	padding: 0.175rem 0.5rem;
 	border-radius: ${tokens.borderRadius.sm};
@@ -127,19 +127,19 @@ const BentoCell = styled.div`
 `;
 
 const BentoCellLabel = styled.span`
-	font-size: 11px;
+	font-size: 0.6875rem;
 	color: ${tokens.colors.onSurfaceVariant};
 `;
 
-const BentoCellValue = styled.span<{ $accent?: "teal" | "brass" }>`
+const BentoCellValue = styled.span<{ $accent?: "primary" | "secondary" }>`
 	font-family: ${tokens.typography.fontFamily.mono};
 	font-variant-numeric: tabular-nums;
 	font-size: ${tokens.typography.fontSize.sm};
 	font-weight: ${tokens.typography.fontWeight.bold};
 	color: ${({ $accent }) =>
-		$accent === "teal"
+		$accent === "primary"
 			? tokens.colors.primary
-			: $accent === "brass"
+			: $accent === "secondary"
 				? tokens.colors.secondary
 				: tokens.colors.onSurface};
 `;
@@ -841,17 +841,17 @@ export function MyModelsPage() {
 					<BentoGrid>
 						<BentoCell>
 							<BentoCellLabel>KV Cache Quant</BentoCellLabel>
-							<BentoCellValue $accent="teal">{kvQuant}</BentoCellValue>
+							<BentoCellValue $accent="primary">{kvQuant}</BentoCellValue>
 						</BentoCell>
 						<BentoCell>
 							<BentoCellLabel>Flash Attention</BentoCellLabel>
-							<BentoCellValue $accent={flashAttn === "On" ? "teal" : undefined}>
+							<BentoCellValue $accent={flashAttn === "On" ? "primary" : undefined}>
 								{flashAttn}
 							</BentoCellValue>
 						</BentoCell>
 						<BentoCell>
 							<BentoCellLabel>GPU Offload</BentoCellLabel>
-							<BentoCellValue $accent={gpuLayers > 0 ? "brass" : undefined}>
+							<BentoCellValue $accent={gpuLayers > 0 ? "secondary" : undefined}>
 								{gpuLayers > 0 ? `${gpuLayers} layers` : "0 (CPU)"}
 							</BentoCellValue>
 						</BentoCell>
@@ -969,11 +969,10 @@ export function MyModelsPage() {
 												Pause
 											</DownloadActionBtn>
 										)}
-										{(dl.status === "paused" || dl.status === "failed") &&
-											!dl.blockedByWifi && (
+										{(dl.status === "paused" || dl.status === "failed") && (
 												<DownloadActionBtn
 													type="button"
-													$primary
+													$primary={!dl.blockedByWifi}
 													onClick={() => resumeDownload(dl.model)}
 												>
 													<Icon

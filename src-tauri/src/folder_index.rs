@@ -81,12 +81,26 @@ pub struct FolderIndex<'a> {
     previous: HashMap<String, PreviousFile>,
 }
 
+const DB_FILE: &str = "folder_index.db";
+
 pub fn open(cache_dir: &Path) -> Result<Connection, String> {
     fs::create_dir_all(cache_dir).map_err(|err| err.to_string())?;
-    let conn =
-        Connection::open(cache_dir.join("folder_index.db")).map_err(|err| err.to_string())?;
+    let conn = Connection::open(cache_dir.join(DB_FILE)).map_err(|err| err.to_string())?;
     conn.execute_batch(SCHEMA).map_err(|err| err.to_string())?;
     Ok(conn)
+}
+
+/// Delete the index, and with it every passage it kept from the user's
+/// folders. A missing index is not an error.
+pub fn remove(cache_dir: &Path) -> std::io::Result<()> {
+    let mut result = Ok(());
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        match fs::remove_file(cache_dir.join(format!("{DB_FILE}{suffix}"))) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => result = Err(err),
+            _ => {}
+        }
+    }
+    result
 }
 
 impl<'a> FolderIndex<'a> {
@@ -247,5 +261,34 @@ impl<'a> FolderIndex<'a> {
             }
         }
         Ok(excerpts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remove_deletes_the_index_and_tolerates_none() {
+        let dir = std::env::temp_dir().join(format!("neurix-index-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        {
+            let mut conn = open(&dir).unwrap();
+            let mut index = FolderIndex::begin(&mut conn, "root").unwrap();
+            let stamp = Stamp { size: 5, mtime: Some(1) };
+            index.replace("a.txt", stamp, Some(64), Some("secret plan"), false).unwrap();
+            index.commit().unwrap();
+        }
+        assert!(dir.join(DB_FILE).exists());
+        remove(&dir).unwrap();
+        assert!(!dir.join(DB_FILE).exists());
+        // Nothing left to remove is fine, and a fresh index starts empty.
+        remove(&dir).unwrap();
+        let mut conn = open(&dir).unwrap();
+        let index = FolderIndex::begin(&mut conn, "root").unwrap();
+        assert!(index.documents().unwrap().is_empty());
+        drop(index);
+        drop(conn);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

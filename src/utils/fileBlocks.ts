@@ -4,6 +4,8 @@
  * written from here; the chat shows each file for the user to approve.
  */
 
+import { type Fence, closesFence, closingLine, nextFence, openingFence } from "./fences";
+
 export interface ProposedFile {
 	name: string;
 	language: string;
@@ -27,7 +29,7 @@ export const CREATE_INSTRUCTIONS = [
 ].join("\n");
 
 /** Room for a whole page: the default reply length is too short for one. */
-export const CREATE_MAX_TOKENS = 2048;
+export const CREATE_MAX_TOKENS = 4096;
 
 const NAMED_LINE = /^\W*(?:file(?:\s*name)?|path)\s*:\s*`?([^\s`*]+\.[a-z0-9]+)`?\W*$/i;
 const BARE_NAME = /^\W*`?([\w./\\-]+\.[a-z0-9]+)`?\W*$/i;
@@ -68,20 +70,22 @@ function languageOf(name: string): string {
 export function fenceBareFiles(text: string, finished = false): string {
 	const lines = text.split("\n");
 	const out: string[] = [];
-	let inFence = false;
+	let fence: Fence | null = null;
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i];
-		if (line.trim().startsWith("```")) inFence = !inFence;
-		const name = inFence ? undefined : line.match(NAMED_LINE)?.[1];
+		fence = nextFence(fence, line);
+		const name = fence ? undefined : line.match(NAMED_LINE)?.[1];
 		let next = i + 1;
 		while (next < lines.length && lines[next].trim() === "") next++;
-		const fenceNext = next < lines.length && lines[next].trim().startsWith("```");
+		// The next line is the open block's closing fence, or a fence of its own.
+		const fenceNext =
+			next < lines.length && (fence ? closesFence(lines[next], fence) : openingFence(lines[next]) !== null);
 		if (!name || next === lines.length || fenceNext) {
 			out.push(line);
-			if (inFence && /<\/html>/i.test(line) && !fenceNext) {
-				out.push("```");
-				inFence = false;
+			if (fence && /<\/html>/i.test(line) && !fenceNext) {
+				out.push(closingLine(fence));
+				fence = null;
 			}
 			continue;
 		}
@@ -98,11 +102,12 @@ export function fenceBareFiles(text: string, finished = false): string {
 			}
 		}
 		while (body.length > 0 && body[body.length - 1].trim() === "") body.pop();
-		out.push(line, `\`\`\`${languageOf(name)}`, ...body, ...(closed ? ["```"] : []));
+		const opener = `\`\`\`${languageOf(name)}`;
+		out.push(line, opener, ...body, ...(closed ? ["```"] : []));
 		i = next - 1;
-		inFence = !closed;
+		fence = closed ? null : openingFence(opener);
 	}
-	if (inFence && finished) out.push("```");
+	if (fence && finished) out.push(closingLine(fence));
 	return out.join("\n");
 }
 
@@ -126,17 +131,18 @@ export function extractFiles(text: string, fallback = false): ProposedFile[] {
 	let previous = "";
 
 	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i].trim();
-		if (!line.startsWith("```")) {
+		const fence = openingFence(lines[i]);
+		if (!fence) {
+			const line = lines[i].trim();
 			if (line) previous = line;
 			continue;
 		}
 
-		const info = line.slice(3).trim();
+		const info = fence.info;
 		const body: string[] = [];
 		let complete = false;
 		for (i += 1; i < lines.length; i++) {
-			if (lines[i].trim() === "```") {
+			if (closesFence(lines[i], fence)) {
 				complete = true;
 				break;
 			}

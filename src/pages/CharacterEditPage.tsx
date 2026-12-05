@@ -8,9 +8,10 @@ import type { Character } from "@/services/types";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { ACCENT_PALETTE, DEFAULT_ACCENT, accentOf, isAccentHex } from "@/utils/characterAccent";
-import { LIMITS } from "@/utils/characterLimits";
+import { LIMITS, REPLY_LENGTH_STEPS, replyLengthStep, tokensToWords } from "@/utils/characterLimits";
 import { shortId } from "@/utils/format";
-import { vibrate } from "@/utils/platform";
+import { isMobile, vibrate } from "@/utils/platform";
+import { replyLimit } from "@/pages/chat/replyLimit";
 import { parseTavernCard, serializeTavernCard } from "@/utils/tavernCard";
 import { useTestRun } from "@/utils/useTestRun";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -570,8 +571,14 @@ function topPBand(p: number): string {
 	return "Diverse";
 }
 
-function maxTokensBand(n: number): string {
-	const words = `≈ ${Math.round(n * 0.75)} words`;
+/**
+ * What a reply length means in words. Chat may allow more than the character
+ * asks for (Max Reply Length in Settings, or the floor on a computer), so the
+ * real ceiling is shown too when it is higher.
+ */
+function maxTokensBand(n: number, allowed: number): string {
+	const words = `≈ ${tokensToWords(n).toLocaleString()} words`;
+	if (allowed > n) return `${words} (up to ≈ ${tokensToWords(allowed).toLocaleString()} here)`;
 	return n > 768 ? `${words} (long)` : words;
 }
 
@@ -635,7 +642,7 @@ export function CharacterEditPage() {
 	const isEditing = !!idFromQuery;
 
 	const { allCharacters, customs, saveCustom, deleteCustom, loaded } = useCharacters();
-	const { activeModelId } = useAppContext();
+	const { activeModelId, settings } = useAppContext();
 	const { showConfirm } = useConfirm();
 	const { showToast } = useToast();
 
@@ -831,6 +838,12 @@ export function CharacterEditPage() {
 	// The stored value, resolved the way chat shows it: the default swatch
 	// follows the theme, and light themes get darker hues.
 	const shownAccent = accentOf({ accent_color: accentColor } as Character);
+	const allowedTokens = replyLimit({
+		character: { max_tokens: maxTokens },
+		settingsMax: settings?.max_tokens,
+		desktop: !isMobile(),
+	});
+	const band = maxTokensBand(maxTokens, allowedTokens);
 
 	return (
 		<AppLayout title={isEditing ? "Edit character" : "New character"} back={leave}>
@@ -1145,17 +1158,17 @@ export function CharacterEditPage() {
 							</SliderHeader>
 							<Slider
 								type="range"
-								min={LIMITS.maxTokensMin}
-								max={LIMITS.maxTokensMax}
-								step="32"
-								value={maxTokens}
-								onChange={(e) => set("maxTokens", Number.parseInt(e.target.value, 10))}
+								min={0}
+								max={REPLY_LENGTH_STEPS.length - 1}
+								step="1"
+								value={replyLengthStep(maxTokens)}
+								onChange={(e) => set("maxTokens", REPLY_LENGTH_STEPS[Number.parseInt(e.target.value, 10)])}
 								aria-label="Reply length (max tokens)"
-								aria-valuetext={`${maxTokens} tokens, ${maxTokensBand(maxTokens)}`}
+								aria-valuetext={`${maxTokens} tokens, ${band}`}
 							/>
 							<BandLabel>
 								<span>Maximum tokens</span>
-								<span>{maxTokensBand(maxTokens)}</span>
+								<span>{band}</span>
 							</BandLabel>
 						</SliderRow>
 					</Advanced>

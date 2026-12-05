@@ -121,14 +121,16 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 				return;
 			}
 			if (!stillChecking()) return;
-			if (wifiOnly && !entry()?.allowMobileData) {
+			/** Pauses the checks if the WiFi-only rule stops this download now. */
+			const blockedByWifi = () => {
+				if (!wifiOnly || entry()?.allowMobileData) return false;
 				const wifi = detectNetwork();
-				if (wifi !== true) {
-					const message = wifi === false ? MESSAGES.onMobileData : MESSAGES.wifiUnknown;
-					dispatch({ type: "CHECK_BLOCKED_BY_WIFI", modelId, attempt, message });
-					return;
-				}
-			}
+				if (wifi === true) return false;
+				const message = wifi === false ? MESSAGES.onMobileData : MESSAGES.wifiUnknown;
+				dispatch({ type: "CHECK_BLOCKED_BY_WIFI", modelId, attempt, message });
+				return true;
+			};
+			if (blockedByWifi()) return;
 
 			try {
 				if (!(await settingsService.checkAvailableSpace(model.size_bytes))) {
@@ -139,11 +141,16 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 				// Space check unavailable: let the download itself report a full disk.
 			}
 			if (!stillChecking()) return;
+			// WiFi may have dropped while the space was checked: ask again right
+			// before starting, so it pauses here instead of failing in the backend.
+			if (blockedByWifi()) return;
 			dispatch({ type: "CHECKS_PASSED", modelId, attempt });
 
 			// Set once this run's native download has been told to stop because
 			// its entry was cancelled while it was starting up.
 			let orphanStopped = false;
+			// Set once a pause has been sent again for this attempt (see below).
+			let pauseResent = false;
 			const handleEvent = (event: DownloadEvent) => {
 				const current = entry();
 				if (current?.attempt !== attempt) {
@@ -155,7 +162,19 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 					}
 					return;
 				}
-				dispatch({ type: "NATIVE", modelId, attempt, event });
+				const next = dispatch({ type: "NATIVE", modelId, attempt, event }).entries[modelId];
+				const sameAttempt = next?.attempt === attempt;
+				// A pause sent before the backend had registered this download was
+				// lost: the transfer is still going. Send it again, once.
+				if (
+					(event.event === "Started" || event.event === "Progress") &&
+					sameAttempt &&
+					next.phase.kind === "pausing" &&
+					!pauseResent
+				) {
+					pauseResent = true;
+					modelService.pauseDownload(modelId).catch(() => {});
+				}
 				switch (event.event) {
 					case "Progress": {
 						const { bytes_downloaded, total_bytes } = event.data;
@@ -169,7 +188,13 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 						notificationService.notifyDownloadComplete(model.name);
 						break;
 					case "Failed":
-						notificationService.notifyDownloadFailed(model.name, event.data.error);
+						// A transfer broken by lost WiFi is paused, not failed: say nothing
+						// about a failure the screen does not show.
+						if (sameAttempt && next.phase.kind === "failed") {
+							notificationService.notifyDownloadFailed(model.name, event.data.error);
+						} else {
+							notificationService.clearDownloadNotification();
+						}
 						break;
 					case "Cancelled":
 						notificationService.clearDownloadNotification();
@@ -285,10 +310,9 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 			} catch {
 				return;
 			}
-			if (!wifiOnly) return;
-
-			if (isOnWifi()) {
-				// Resumes are launched by the effect above.
+			// WiFi is back, or the WiFi-only rule was turned off: whatever only
+			// waited for WiFi starts again. Resumes are launched by the effect above.
+			if (!wifiOnly || isOnWifi()) {
 				dispatch({ type: "WIFI_BACK" });
 				return;
 			}

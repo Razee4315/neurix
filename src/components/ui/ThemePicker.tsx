@@ -1,5 +1,7 @@
 import { Icon } from "@/components/ui/Icon";
 import {
+	SYSTEM_DARK_THEME_ID,
+	SYSTEM_LIGHT_THEME_ID,
 	SYSTEM_THEME_ID,
 	THEMES,
 	type ThemeDefinition,
@@ -237,13 +239,13 @@ export function ThemePicker({ value, onChange }: ThemePickerProps) {
 	const prefersLight = useSystemPrefersLight();
 	const followSystem = isSystemTheme(value);
 	// Read `prefersLight` so a live OS switch re-resolves the selection.
-	const selected = followSystem ? getTheme(prefersLight ? "paper" : "karakoram") : getTheme(value);
+	const selected = followSystem ? getTheme(prefersLight ? SYSTEM_LIGHT_THEME_ID : SYSTEM_DARK_THEME_ID) : getTheme(value);
 	return (
 		<div>
 			<SystemRow>
 				<SystemText>
 					<SystemTitle>Match system</SystemTitle>
-					<SystemHint>Karakoram when your device is dark, Paper when it is light</SystemHint>
+					<SystemHint>Graphite when your device is dark, Paper when it is light</SystemHint>
 				</SystemText>
 				<Segmented role="radiogroup" aria-label="Theme mode">
 					<Segment

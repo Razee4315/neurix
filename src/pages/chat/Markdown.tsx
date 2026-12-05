@@ -3,6 +3,7 @@ import { useToast } from "@/components/ui/Toast";
 import { saveFileAs } from "@/services/fileService";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
+import { closesFence, openingFence } from "@/utils/fences";
 import { isHtml, suggestedName } from "@/utils/fileBlocks";
 import { copyText, isMobile, vibrate } from "@/utils/platform";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -10,7 +11,7 @@ import { Fragment, type ReactNode, memo, useEffect, useState } from "react";
 import styled from "styled-components";
 import { HtmlPreview } from "./HtmlPreview";
 import { MathView, MermaidView } from "./RichBlocks";
-import { INLINE, MAX_INLINE_LINE, isTableDivider } from "./markdownPatterns";
+import { type InlineToken, MAX_INLINE_LINE, isTableDivider, tokenizeInline } from "./markdownPatterns";
 import { splitStableBlocks } from "./streamBlocks";
 
 /* ── Styles ── */
@@ -289,60 +290,36 @@ function handleLinkClick(e: React.MouseEvent, url: string) {
 	openUrl(url).catch(() => {});
 }
 
-/**
- * Inline math: `$x^2$`. Money ("$5 and $10") stays text: the formula can't
- * start or end with a space, and a digit can't follow the closing `$`.
- * Bounded like the patterns in markdownPatterns.ts.
- */
-const INLINE_MATH = /\$([^\s$][^$\n]{0,998}?[^\s\\$]|[^\s\\$])\$/g;
-
-/** Text around a `$...$` that makes it money or an escape, not a formula. */
-const NOT_MATH_BEFORE = /[\\$\w]/;
-const NOT_MATH_AFTER = /[\d$]/;
-
-/** Plain text with any finished inline formulas drawn. */
-function withMath(text: string, keyBase: string): ReactNode[] {
-	if (!text.includes("$")) return [text];
-	const nodes: ReactNode[] = [];
-	let last = 0;
-	let n = 0;
-	for (const match of text.matchAll(INLINE_MATH)) {
-		const index = match.index ?? 0;
-		const end = index + match[0].length;
-		if (NOT_MATH_BEFORE.test(text[index - 1] ?? "") || NOT_MATH_AFTER.test(text[end] ?? "")) continue;
-		if (index > last) nodes.push(text.slice(last, index));
-		nodes.push(<MathView key={`${keyBase}m${n++}`} tex={match[1]} display={false} />);
-		last = end;
-	}
-	if (n === 0) return [text];
-	if (last < text.length) nodes.push(text.slice(last));
-	return nodes;
+/** React nodes for the pieces of a line. Positions are a stable identity. */
+function renderTokens(tokens: InlineToken[], keyBase: string): ReactNode[] {
+	return tokens.map((token, n) => {
+		const key = `${keyBase}${n}`;
+		switch (token.kind) {
+			case "text":
+				return token.text;
+			case "code":
+				return <InlineCode key={key}>{token.text}</InlineCode>;
+			case "math":
+				return <MathView key={key} tex={token.tex} display={token.display === true} />;
+			case "bold":
+				return <Bold key={key}>{renderTokens(token.children, `${key}.`)}</Bold>;
+			case "italic":
+				return <em key={key}>{renderTokens(token.children, `${key}.`)}</em>;
+			case "link": {
+				const url = token.url;
+				return (
+					<Link key={key} href={url} onClick={(e) => handleLinkClick(e, url)}>
+						{renderTokens(token.children, `${key}.`)}
+					</Link>
+				);
+			}
+		}
+	});
 }
 
 export function renderInline(text: string): ReactNode[] {
 	if (text.length > MAX_INLINE_LINE) return [text];
-	const nodes: ReactNode[] = [];
-	let lastIndex = 0;
-	let key = 0;
-
-	for (const match of text.matchAll(INLINE)) {
-		const index = match.index ?? 0;
-		if (index > lastIndex) nodes.push(...withMath(text.slice(lastIndex, index), `t${key++}`));
-		if (match[2]) nodes.push(<Bold key={key++}>{match[2]}</Bold>);
-		else if (match[3]) nodes.push(<em key={key++}>{match[3]}</em>);
-		else if (match[4]) nodes.push(<InlineCode key={key++}>{match[4]}</InlineCode>);
-		else if (match[5] && match[6]) {
-			const url = match[6];
-			nodes.push(
-				<Link key={key++} href={url} onClick={(e) => handleLinkClick(e, url)}>
-					{match[5]}
-				</Link>,
-			);
-		}
-		lastIndex = index + match[0].length;
-	}
-	if (lastIndex < text.length) nodes.push(...withMath(text.slice(lastIndex), `t${key++}`));
-	return nodes;
+	return renderTokens(tokenizeInline(text), "i");
 }
 
 /* ── Block parsing ── */
@@ -364,11 +341,12 @@ function renderBlocks(text: string): ReactNode[] {
 		const line = lines[i];
 
 		// Fenced code. An unclosed fence (still streaming) runs to the end.
-		if (line.trimStart().startsWith("```")) {
-			const lang = line.trim().slice(3).trim();
+		const fence = openingFence(line);
+		if (fence) {
+			const lang = fence.info;
 			const codeLines: string[] = [];
 			i++;
-			while (i < lines.length && !lines[i].trimStart().startsWith("```")) {
+			while (i < lines.length && !closesFence(lines[i], fence)) {
 				codeLines.push(lines[i]);
 				i++;
 			}

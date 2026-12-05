@@ -164,10 +164,31 @@ async fn download_weights(
         .map(|h| h.to_ascii_lowercase())
         .or_else(|| expected_sha256(&response));
 
-    // 416 = "range not satisfiable": the partial file already holds every
-    // byte (the app was closed between the last chunk and the rename).
-    // Skip the transfer and go straight to verification.
-    let already_complete = status == 416 && existing_bytes > 0;
+    // 416 = "range not satisfiable": the partial file may already hold every
+    // byte (the app was closed between the last chunk and the rename). Then
+    // skip the transfer and go straight to verification. It is only complete
+    // if its size is the file's; otherwise (the file on the server changed,
+    // or the partial one is damaged) it can never resume, so start over.
+    let already_complete = status == 416
+        && existing_bytes > 0
+        && part_is_complete(
+            existing_bytes,
+            response
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(content_range_total),
+            model.size_bytes,
+        );
+    if status == 416 && existing_bytes > 0 && !already_complete {
+        let _ = fs::remove_file(part_path).await;
+        return fail(
+            channel,
+            "The partial download no longer matches the file on the server. Please download it again."
+                .to_string(),
+        )
+        .map(|_| Outcome::Completed);
+    }
 
     if !already_complete && !response.status().is_success() {
         return fail(channel, format!("Download failed: HTTP {}", response.status()))
@@ -393,6 +414,24 @@ fn content_range_start(value: &str) -> Option<u64> {
     start.trim().parse().ok()
 }
 
+/// The total size in a `Content-Range: bytes */TOTAL` header, which servers
+/// send with a 416 answer.
+fn content_range_total(value: &str) -> Option<u64> {
+    let range = value.trim().strip_prefix("bytes ")?;
+    let (_, total) = range.rsplit_once('/')?;
+    total.trim().parse().ok()
+}
+
+/// Whether a partial file the server answered 416 for holds the whole file:
+/// its size must be the server's total, or, when the server gives none, the
+/// catalog's size. Before, it was measured against its own size and passed.
+fn part_is_complete(existing: u64, server_total: Option<u64>, catalog_size: u64) -> bool {
+    match server_total {
+        Some(total) => existing == total,
+        None => check_size(existing, catalog_size).is_ok(),
+    }
+}
+
 /// Whether a downloaded file's size is close enough to the expected one.
 /// Rejects both too small (incomplete, lying Content-Length) and too large
 /// (the bytes on disk are not the model the catalog describes).
@@ -450,7 +489,10 @@ async fn verify_gguf(path: &Path, expected_bytes: u64) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_size, content_range_start, sha256_from_header, size_slack, transfer_cap};
+    use super::{
+        check_size, content_range_start, content_range_total, part_is_complete, sha256_from_header,
+        size_slack, transfer_cap,
+    };
 
     #[test]
     fn extracts_quoted_sha256() {
@@ -517,5 +559,19 @@ mod tests {
         assert_eq!(content_range_start("bytes 0-0/1"), Some(0));
         assert_eq!(content_range_start("bytes */1000"), None);
         assert_eq!(content_range_start("items 1-2/3"), None);
+    }
+
+    #[test]
+    fn a_416_counts_as_complete_only_at_the_full_size() {
+        assert_eq!(content_range_total("bytes */1000"), Some(1000));
+        assert_eq!(content_range_total("bytes 0-9/1000"), Some(1000));
+        assert_eq!(content_range_total("bytes */*"), None);
+        // The server's total decides.
+        assert!(part_is_complete(1000, Some(1000), 5));
+        assert!(!part_is_complete(1500, Some(1000), 1500));
+        assert!(!part_is_complete(900, Some(1000), 900));
+        // Without one, the catalog size does: a part far past it is junk.
+        assert!(part_is_complete(GB, None, GB));
+        assert!(!part_is_complete(2 * GB, None, GB));
     }
 }

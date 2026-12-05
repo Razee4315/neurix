@@ -113,29 +113,59 @@ type MermaidApi = (typeof import("mermaid"))["default"];
 
 let mermaidLoad: Promise<MermaidApi> | null = null;
 
-/** Whether the page behind the chat is dark, read from what is painted. */
-function prefersDarkDiagrams(): boolean {
-	const bg = getComputedStyle(document.body).backgroundColor;
-	const rgb = bg.match(/\d+(\.\d+)?/g)?.slice(0, 3).map(Number);
-	if (!rgb || rgb.length < 3) return true;
-	const [r, g, b] = rgb;
-	return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+/** A theme color variable (`--c-primary: 217 119 87`) as #rrggbb, or a fallback. */
+function themeHex(name: string, fallback: string): string {
+	const raw = getComputedStyle(document.documentElement).getPropertyValue(`--c-${name}`).trim();
+	const rgb = raw.split(/\s+/).map(Number);
+	if (rgb.length !== 3 || rgb.some((v) => !Number.isFinite(v))) return fallback;
+	return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Mermaid's "base" theme drawn in the app theme's own colors: flat fills,
+ * the theme's ink and outline, its accent for lines. Keyed by theme id.
+ */
+function diagramTheme() {
+	const root = document.documentElement;
+	const dark = root.dataset.mode !== "light";
+	const surface = themeHex("surface-container-high", dark ? "#30302e" : "#e3dbca");
+	const ink = themeHex("on-surface", dark ? "#f5f4ef" : "#1f1a14");
+	const line = themeHex("outline", dark ? "#77756d" : "#8a7f6d");
+	const background = themeHex("surface-container-lowest", dark ? "#141413" : "#fffdf8");
+	return {
+		key: root.dataset.theme ?? (dark ? "dark" : "light"),
+		variables: {
+			darkMode: dark,
+			background,
+			fontFamily: "inherit",
+			primaryColor: surface,
+			primaryTextColor: ink,
+			primaryBorderColor: line,
+			secondaryColor: themeHex("surface-container-highest", surface),
+			tertiaryColor: themeHex("surface-container", surface),
+			lineColor: themeHex("primary", line),
+			textColor: ink,
+			mainBkg: surface,
+			nodeBorder: line,
+			clusterBkg: background,
+			clusterBorder: line,
+			edgeLabelBackground: background,
+			noteBkgColor: themeHex("surface-container-highest", surface),
+			noteTextColor: ink,
+			noteBorderColor: line,
+			actorBkg: surface,
+			actorBorder: line,
+			actorTextColor: ink,
+			signalColor: ink,
+			signalTextColor: ink,
+		},
+	};
 }
 
 function loadMermaid(): Promise<MermaidApi> {
 	if (!mermaidLoad) {
 		mermaidLoad = import("mermaid")
-			.then(({ default: mermaid }) => {
-				// Once per app run. Strict: no click handlers, no HTML labels, and
-				// the output is sanitized before it is handed back.
-				mermaid.initialize({
-					startOnLoad: false,
-					securityLevel: "strict",
-					theme: prefersDarkDiagrams() ? "dark" : "default",
-					fontFamily: "inherit",
-				});
-				return mermaid;
-			})
+			.then(({ default: mermaid }) => mermaid)
 			.catch((err) => {
 				mermaidLoad = null;
 				throw err;
@@ -144,14 +174,67 @@ function loadMermaid(): Promise<MermaidApi> {
 	return mermaidLoad;
 }
 
+/** The app theme a diagram was drawn in (its id). */
+export type DiagramTheme = string;
+
 /** Diagrams render one at a time: mermaid keeps global state while it draws. */
 let renderChain: Promise<unknown> = Promise.resolve();
 
+/**
+ * Drawn diagrams by theme and source, so scrolling back, or the end of a reply
+ * taking over from its stream, doesn't draw the same one again. Bounded: the
+ * least recently used goes first.
+ */
+export function createDiagramCache(max: number) {
+	const drawn = new Map<string, { id: string; svg: string }>();
+	const keyOf = (theme: DiagramTheme, code: string) => `${theme}\n${code}`;
+	return {
+		/** The SVG under `id`: mermaid scopes its styles and arrowheads by the
+		    id it drew with, and two copies in the page must not share one. */
+		get(theme: DiagramTheme, code: string, id: string): string | null {
+			const key = keyOf(theme, code);
+			const entry = drawn.get(key);
+			if (!entry) return null;
+			drawn.delete(key);
+			drawn.set(key, entry);
+			return entry.id === id ? entry.svg : entry.svg.split(entry.id).join(id);
+		},
+		set(theme: DiagramTheme, code: string, id: string, svg: string) {
+			drawn.set(keyOf(theme, code), { id, svg });
+			for (const oldest of drawn.keys()) {
+				if (drawn.size <= max) break;
+				drawn.delete(oldest);
+			}
+		},
+	};
+}
+
+const drawn = createDiagramCache(24);
+
 function renderDiagram(id: string, code: string): Promise<string> {
+	const look = diagramTheme();
+	const theme: DiagramTheme = look.key;
+	const cached = drawn.get(theme, code, id);
+	if (cached !== null) return Promise.resolve(cached);
 	const next = renderChain.then(async () => {
+		const ready = drawn.get(theme, code, id);
+		if (ready !== null) return ready;
 		const mermaid = await loadMermaid();
+		// Set for each drawing, so a theme changed since the last one is used.
+		// Strict: no click handlers, no HTML labels, and the output is
+		// sanitized before it is handed back.
+		// Classic look: flat shapes, no gradients or drop shadows.
+		mermaid.initialize({
+			startOnLoad: false,
+			securityLevel: "strict",
+			theme: "base",
+			look: "classic",
+			themeVariables: look.variables,
+			fontFamily: "inherit",
+		});
 		await mermaid.parse(code);
 		const { svg } = await mermaid.render(id, code);
+		drawn.set(theme, code, id, svg);
 		return svg;
 	});
 	renderChain = next.catch(() => {});
@@ -243,13 +326,27 @@ const Note = styled.div`
   color: ${alpha(tokens.colors.onSurfaceVariant, "ee")};
 `;
 
+/** The page's theme, followed as it changes. */
+function usePageMode(): string | undefined {
+	const [mode, setMode] = useState(() => document.documentElement.dataset.theme);
+	useEffect(() => {
+		const root = document.documentElement;
+		const observer = new MutationObserver(() => setMode(root.dataset.theme));
+		observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+		return () => observer.disconnect();
+	}, []);
+	return mode;
+}
+
 /** A finished ```mermaid block: the drawing, with its source one click away. */
 export function MermaidView({ code }: { code: string }) {
 	const { showToast } = useToast();
 	const [state, setState] = useState<DiagramState>({ kind: "loading" });
 	const [view, setView] = useState<"diagram" | "source">("diagram");
 	const id = `mmd-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+	const mode = usePageMode();
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `mode` redraws the diagram in the new theme
 	useEffect(() => {
 		let alive = true;
 		setState({ kind: "loading" });
@@ -263,7 +360,7 @@ export function MermaidView({ code }: { code: string }) {
 		return () => {
 			alive = false;
 		};
-	}, [id, code]);
+	}, [id, code, mode]);
 
 	const copySvg = async () => {
 		if (state.kind !== "ready") return;

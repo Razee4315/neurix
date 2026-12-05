@@ -5,7 +5,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAppContext } from "@/context/AppContext";
 import { useDownloads } from "@/context/DownloadContext";
 import { historyService } from "@/services";
-import { CHAT_SAVE_FAILED, CHAT_STARTED, HISTORY_CHANGED } from "@/services/historyService";
+import { CHAT_OPENED, CHAT_SAVE_FAILED, CHAT_STARTED, HISTORY_CHANGED } from "@/services/historyService";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { togglePin, usePins } from "@/utils/pins";
@@ -16,6 +16,9 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
 import { type RecentEntry, addPending, dropPending, mergeSaved } from "./recents";
+
+/** Quiet time after a save before the list is read again. */
+const HISTORY_RELOAD_MS = 400;
 
 /**
  * The desktop sidebar: brand, new chat, the main sections, recent chats and
@@ -117,6 +120,9 @@ const NewChatIcon = styled.span`
   align-items: center;
   justify-content: center;
   color: ${tokens.colors.primary};
+
+  /* Row stretches its label span; the icon is a span too and must not grow. */
+  && { flex: none; }
 `;
 
 const Shortcut = styled.kbd`
@@ -155,8 +161,11 @@ const Recents = styled.div`
   margin: 0 -0.25rem;
   padding: 0 0.25rem;
 
-  &::-webkit-scrollbar { width: 0; }
-  scrollbar-width: none;
+  /* Touch screens scroll without a bar; a mouse needs to see where it is. */
+  @media (pointer: coarse) {
+    scrollbar-width: none;
+    &::-webkit-scrollbar { width: 0; }
+  }
 `;
 
 const RecentRow = styled(Row)`
@@ -552,8 +561,7 @@ function RecentItem({ entry, active, pinned, onOpen, onDeletedOpen }: RecentItem
 		const next = title.trim();
 		if (!next || next === entry.title) return setTitle(entry.title);
 		try {
-			const conversation = await historyService.loadConversation(entry.id);
-			if (conversation) await historyService.saveConversation({ ...conversation, title: next });
+			await historyService.renameConversation(entry.id, next);
 		} catch {
 			showToast("Couldn't rename that chat", "error");
 		}
@@ -698,20 +706,31 @@ export function Sidebar() {
 	const [liveId, setLiveId] = useState<string | null>(null);
 
 	// Re-read on every navigation and whenever a chat is saved or deleted.
+	// Saves come in bursts (a message, its reply, a checkpoint every few
+	// seconds while one streams), and each read scans every chat on disk, so
+	// reads wait for a quiet moment. Only the newest read may land.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: location.key marks a navigation
 	useEffect(() => {
-		let alive = true;
-		const load = () =>
+		let request = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const load = () => {
+			const mine = ++request;
 			historyService
 				.getConversations()
 				// Keeps a just-started chat on top until its first save lands.
-				.then((list) => alive && setRecents((prev) => mergeSaved(prev, list)))
-				.catch(() => alive && setRecents((prev) => prev ?? []));
+				.then((list) => mine === request && setRecents((prev) => mergeSaved(prev, list)))
+				.catch(() => mine === request && setRecents((prev) => prev ?? []));
+		};
+		const later = () => {
+			clearTimeout(timer);
+			timer = setTimeout(load, HISTORY_RELOAD_MS);
+		};
 		load();
-		window.addEventListener(HISTORY_CHANGED, load);
+		window.addEventListener(HISTORY_CHANGED, later);
 		return () => {
-			alive = false;
-			window.removeEventListener(HISTORY_CHANGED, load);
+			request += 1;
+			clearTimeout(timer);
+			window.removeEventListener(HISTORY_CHANGED, later);
 		};
 	}, [location.key]);
 
@@ -721,14 +740,17 @@ export function Sidebar() {
 			setLiveId(id);
 			setRecents((prev) => addPending(prev, id, title));
 		};
+		const onOpened = (e: Event) => setLiveId((e as CustomEvent<{ id: string }>).detail.id);
 		const onSaveFailed = (e: Event) => {
 			const { id } = (e as CustomEvent<{ id: string }>).detail;
 			setRecents((prev) => dropPending(prev, id));
 		};
 		window.addEventListener(CHAT_STARTED, onStart);
+		window.addEventListener(CHAT_OPENED, onOpened);
 		window.addEventListener(CHAT_SAVE_FAILED, onSaveFailed);
 		return () => {
 			window.removeEventListener(CHAT_STARTED, onStart);
+			window.removeEventListener(CHAT_OPENED, onOpened);
 			window.removeEventListener(CHAT_SAVE_FAILED, onSaveFailed);
 		};
 	}, []);

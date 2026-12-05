@@ -12,6 +12,8 @@
 #![cfg_attr(not(mobile), allow(dead_code))]
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 const HOST: &str = "imap.gmail.com";
 const PORT: u16 = 993;
@@ -21,6 +23,8 @@ const MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_LINE: u64 = 64 * 1024;
 /// Largest literal accepted, a little over what was asked for.
 const MAX_LITERAL: usize = MESSAGE_BYTES + 1024;
+/// How long to wait for the connection itself, per address.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// One tagged command's response: the text lines, and the raw messages
 /// (literals that follow a `* n FETCH` line) with their sequence numbers.
@@ -157,13 +161,25 @@ pub(crate) fn newest_messages<S: Read + Write>(
     Ok(messages.into_iter().map(|(_, raw)| raw).collect())
 }
 
+/// Open a TCP connection, giving up on each address after `timeout`.
+/// `TcpStream::connect` waits as long as the system does, which on a phone
+/// with a dead network is minutes, and sources are read before every reply.
+fn connect(addrs: &[SocketAddr], timeout: Duration) -> std::io::Result<TcpStream> {
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "no address to connect to");
+    for addr in addrs {
+        match TcpStream::connect_timeout(addr, timeout) {
+            Ok(tcp) => return Ok(tcp),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 /// Connect to Gmail over TLS and read the newest `limit` messages.
 pub(crate) fn fetch_gmail(email: &str, password: &str, limit: u32) -> Result<Vec<Vec<u8>>, String> {
     use rustls::pki_types::ServerName;
     use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-    use std::net::TcpStream;
     use std::sync::Arc;
-    use std::time::Duration;
 
     let roots: RootCertStore = webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect();
     let config = ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
@@ -173,7 +189,11 @@ pub(crate) fn fetch_gmail(email: &str, password: &str, limit: u32) -> Result<Vec
         .with_no_client_auth();
     let server = ServerName::try_from(HOST).map_err(|e| e.to_string())?;
     let tls = ClientConnection::new(Arc::new(config), server).map_err(|e| e.to_string())?;
-    let tcp = TcpStream::connect((HOST, PORT)).map_err(|e| format!("Couldn't reach Gmail: {e}"))?;
+    let addrs: Vec<SocketAddr> = (HOST, PORT)
+        .to_socket_addrs()
+        .map_err(|e| format!("Couldn't reach Gmail: {e}"))?
+        .collect();
+    let tcp = connect(&addrs, CONNECT_TIMEOUT).map_err(|e| format!("Couldn't reach Gmail: {e}"))?;
     let timeout = Some(Duration::from_secs(30));
     tcp.set_read_timeout(timeout).map_err(io_err)?;
     tcp.set_write_timeout(timeout).map_err(io_err)?;
@@ -271,6 +291,16 @@ mod tests {
     fn quoting_escapes_and_refuses_line_breaks() {
         assert_eq!(quote(r#"a"b\c"#).unwrap(), r#""a\"b\\c""#);
         assert!(quote("a\r\nb").is_err());
+    }
+
+    #[test]
+    fn connecting_gives_up_at_the_timeout() {
+        // TEST-NET-1 is never routed: the attempt hangs until it gives up.
+        let unreachable: SocketAddr = "192.0.2.1:993".parse().unwrap();
+        let started = std::time::Instant::now();
+        assert!(connect(&[unreachable], Duration::from_millis(300)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        assert!(connect(&[], Duration::from_millis(300)).is_err());
     }
 
     #[test]

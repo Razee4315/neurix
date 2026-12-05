@@ -83,3 +83,33 @@ pub async fn open_workspace_file(app: AppHandle, path: String) -> Result<(), Str
 pub async fn open_workspace_file(_path: String) -> Result<(), String> {
     Err(DESKTOP_ONLY.into())
 }
+
+/// Write a page the model wrote to a temporary file and open it in the
+/// default browser. The app's own policy keeps scripts from running in the
+/// in-app preview; in the browser the page runs whole, outside Neurix.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn open_page_in_browser(app: AppHandle, name: String, content: String) -> Result<(), String> {
+    if content.len() > workspace::MAX_FILE_BYTES {
+        return Err("That page is too large to open.".into());
+    }
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        let dir = std::env::temp_dir().join("neurix-pages");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        workspace::write(&dir.to_string_lossy(), &name, &content, true)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !workspace::can_open(&path) {
+        return Err("Neurix doesn't open that kind of file.".into());
+    }
+    app.opener()
+        .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn open_page_in_browser(_name: String, _content: String) -> Result<(), String> {
+    Err(DESKTOP_ONLY.into())
+}

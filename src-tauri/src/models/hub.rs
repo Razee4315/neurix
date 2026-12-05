@@ -687,12 +687,15 @@ pub fn gguf_architecture(buf: &[u8]) -> Result<Option<String>, String> {
         if key == "general.architecture" && kind == 8 {
             return Ok(r.string().map(|s| s.to_string()));
         }
-        if r.skip_value(kind).is_none() {
+        if r.skip_value(kind, 0).is_none() {
             return Ok(None);
         }
     }
     Ok(None)
 }
+
+/// Arrays inside arrays that are still stepped over.
+const MAX_ARRAY_DEPTH: u32 = 2;
 
 struct Reader<'a> {
     buf: &'a [u8],
@@ -720,18 +723,26 @@ impl<'a> Reader<'a> {
         std::str::from_utf8(self.take(len)?).ok()
     }
 
-    fn skip_value(&mut self, kind: u32) -> Option<()> {
+    /// Step over one value. `depth` counts the arrays it sits in: GGUF
+    /// writers do not nest arrays, and a header that nests them thousands
+    /// deep would otherwise overflow the stack and abort the app.
+    fn skip_value(&mut self, kind: u32, depth: u32) -> Option<()> {
         match kind {
             0 | 1 | 7 => self.take(1).map(|_| ()),
             2 | 3 => self.take(2).map(|_| ()),
             4 | 5 | 6 => self.take(4).map(|_| ()),
             10..=12 => self.take(8).map(|_| ()),
             8 => self.string().map(|_| ()),
-            9 => {
+            9 if depth < MAX_ARRAY_DEPTH => {
                 let inner = self.u32()?;
                 let count = self.u64()?;
+                // Every element takes at least a byte, so a count beyond the
+                // bytes left cannot be read (and is not worth looping over).
+                if count > (self.buf.len() - self.pos) as u64 {
+                    return None;
+                }
                 for _ in 0..count {
-                    self.skip_value(inner)?;
+                    self.skip_value(inner, depth + 1)?;
                 }
                 Some(())
             }
@@ -892,5 +903,35 @@ mod tests {
         // Cut short before the key: not known, but not an error either.
         assert_eq!(gguf_architecture(&file[..40]), Ok(None));
         assert!(gguf_architecture(b"<!DOCTYPE html><html>....................").is_err());
+    }
+
+    #[test]
+    fn deeply_nested_arrays_are_refused_not_followed() {
+        // The 1 MiB that add_hf_model reads, nested as deep as it allows.
+        // Followed recursively this overflowed the stack and aborted the app.
+        let mut nested = Vec::new();
+        while nested.len() + 12 <= 1024 * 1024 {
+            nested.extend(9u32.to_le_bytes());
+            nested.extend(1u64.to_le_bytes());
+        }
+        let file = gguf(&[("x", 9, nested), ("general.architecture", 8, gguf_str("llama"))]);
+        assert_eq!(gguf_architecture(&file), Ok(None));
+
+        // A count larger than the bytes left is refused at once.
+        let mut huge = 0u32.to_le_bytes().to_vec();
+        huge.extend(u64::MAX.to_le_bytes());
+        let file = gguf(&[("x", 9, huge), ("general.architecture", 8, gguf_str("llama"))]);
+        assert_eq!(gguf_architecture(&file), Ok(None));
+
+        // An array of arrays, which is legal, is still stepped over.
+        let mut inner = 8u32.to_le_bytes().to_vec();
+        inner.extend(1u64.to_le_bytes());
+        inner.extend(gguf_str("a"));
+        let mut outer = 9u32.to_le_bytes().to_vec();
+        outer.extend(2u64.to_le_bytes());
+        outer.extend(inner.clone());
+        outer.extend(inner);
+        let file = gguf(&[("x", 9, outer), ("general.architecture", 8, gguf_str("llama"))]);
+        assert_eq!(gguf_architecture(&file), Ok(Some("llama".to_string())));
     }
 }

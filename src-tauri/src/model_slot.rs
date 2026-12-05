@@ -5,13 +5,16 @@
 //!   Empty ────────────▶ Ready ─────────────────▶ InUse
 //!     ▲                  │  ▲     checkin(ticket)   │
 //!     │      clear       │  └───────────────────────┤
-//!     ├──────────────────┘                          │
-//!     └──────────── clear (cancels the reply) / lost(ticket)
+//!     ├──────────────────┘                          │ clear (cancels the reply)
+//!     │                                             ▼
+//!     └──── checkin(ticket) / lost(ticket) ──── Releasing
 //! ```
 //!
 //! Loading is not a slot state: loads, unloads and deletes are serialized by
 //! [`crate::state::ModelOps`], and the slot is `Empty` while a load reads the
-//! file. See STATE_MACHINES.md (M1).
+//! file. A load or delete that cleared a running reply waits while the slot
+//! is `Releasing`, so the old weights are freed before the new ones are read.
+//! See STATE_MACHINES.md (M1).
 //!
 //! The model is generic so the transitions can be tested without llama.cpp.
 
@@ -33,6 +36,10 @@ pub enum ModelSlot<M> {
     /// Taken out by a reply; `cancel` stops it. The UI still sees the model
     /// as active.
     InUse { active: ActiveModel, cancel: CancellationToken, ticket: Ticket },
+    /// Unloaded while a reply had the model out. Nothing is active, but the
+    /// weights stay in memory until that reply, already told to stop, hands
+    /// them back (`checkin`) or dies (`lost`).
+    Releasing { ticket: Ticket },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -55,7 +62,7 @@ impl<M> ModelSlot<M> {
     /// The selected model, loaded or in use by a reply.
     pub fn active(&self) -> Option<&ActiveModel> {
         match self {
-            ModelSlot::Empty => None,
+            ModelSlot::Empty | ModelSlot::Releasing { .. } => None,
             ModelSlot::Ready { active, .. } | ModelSlot::InUse { active, .. } => Some(active),
         }
     }
@@ -83,6 +90,10 @@ impl<M> ModelSlot<M> {
                 *self = busy;
                 Err(CheckoutError::Busy)
             }
+            releasing @ ModelSlot::Releasing { .. } => {
+                *self = releasing;
+                Err(CheckoutError::NoModel)
+            }
             ModelSlot::Empty => Err(CheckoutError::NoModel),
         }
     }
@@ -96,6 +107,9 @@ impl<M> ModelSlot<M> {
                 *self = ModelSlot::Ready { active, model };
                 None
             }
+            // The unload it was waiting for: the slot is free once this copy
+            // is dropped.
+            ModelSlot::Releasing { ticket: held } if held == ticket => Some(model),
             other => {
                 *self = other;
                 Some(model)
@@ -105,9 +119,18 @@ impl<M> ModelSlot<M> {
 
     /// The reply holding this checkout died and took the model with it.
     pub fn lost(&mut self, ticket: Ticket) {
-        if matches!(self, ModelSlot::InUse { ticket: held, .. } if *held == ticket) {
+        let held = match self {
+            ModelSlot::InUse { ticket, .. } | ModelSlot::Releasing { ticket } => Some(*ticket),
+            _ => None,
+        };
+        if held == Some(ticket) {
             *self = ModelSlot::Empty;
         }
+    }
+
+    /// Whether a stopped reply still holds the weights of an unloaded model.
+    pub fn is_releasing(&self) -> bool {
+        matches!(self, ModelSlot::Releasing { .. })
     }
 
     /// Ask the running reply, if any, to stop.
@@ -122,12 +145,21 @@ impl<M> ModelSlot<M> {
     }
 
     /// Unload: stop any reply and empty the slot. Returns the model if it
-    /// was idle, so the caller can free it outside the lock.
+    /// was idle, so the caller can free it outside the lock. A model in use
+    /// cannot be freed here; the slot is `Releasing` until the reply returns it.
     pub fn clear(&mut self) -> Option<M> {
         self.cancel_reply();
         match std::mem::take(self) {
             ModelSlot::Ready { model, .. } => Some(model),
-            _ => None,
+            ModelSlot::InUse { ticket, .. } => {
+                *self = ModelSlot::Releasing { ticket };
+                None
+            }
+            releasing @ ModelSlot::Releasing { .. } => {
+                *self = releasing;
+                None
+            }
+            ModelSlot::Empty => None,
         }
     }
 }
@@ -189,6 +221,46 @@ mod tests {
         assert!(slot.active().is_none());
         assert_eq!(slot.checkin(1, model), Some("weights:a".to_string()));
         assert!(slot.active().is_none());
+    }
+
+    #[test]
+    fn an_unload_during_a_reply_waits_for_the_weights_to_come_back() {
+        let mut slot = ready("a");
+        let model = slot.checkout(CancellationToken::new(), 1).unwrap();
+        assert_eq!(slot.clear(), None);
+        // Before, the slot was simply Empty here and a load went ahead while
+        // the stopped reply still held these weights.
+        assert!(slot.is_releasing());
+        assert!(slot.active().is_none());
+        assert_eq!(slot.checkout(CancellationToken::new(), 2), Err(CheckoutError::NoModel));
+        assert!(!slot.cancel_reply());
+        // Clearing again changes nothing; another reply's return is not it.
+        assert_eq!(slot.clear(), None);
+        assert_eq!(slot.checkin(9, "other".to_string()), Some("other".to_string()));
+        assert!(slot.is_releasing());
+        // The reply comes back: its copy is handed over to free, slot empty.
+        assert_eq!(slot.checkin(1, model), Some("weights:a".to_string()));
+        assert!(matches!(slot, ModelSlot::Empty));
+    }
+
+    #[test]
+    fn a_releasing_slot_ends_when_the_reply_dies_or_a_load_goes_ahead() {
+        let mut slot = ready("a");
+        slot.checkout(CancellationToken::new(), 1).unwrap();
+        slot.clear();
+        slot.lost(7);
+        assert!(slot.is_releasing());
+        slot.lost(1);
+        assert!(matches!(slot, ModelSlot::Empty));
+
+        // A load that gave up waiting still lands, and the late return of
+        // the old copy cannot replace it.
+        let mut slot = ready("a");
+        let old = slot.checkout(CancellationToken::new(), 1).unwrap();
+        slot.clear();
+        assert_eq!(slot.set_ready(active("b"), "weights:b".to_string()), None);
+        assert_eq!(slot.checkin(1, old), Some("weights:a".to_string()));
+        assert!(slot.is_active("b"));
     }
 
     #[test]

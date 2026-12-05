@@ -580,9 +580,7 @@ export function ChatHistoryPage() {
 		setRenamingId(null);
 		if (!id || !title) return;
 		try {
-			const conv = await historyService.loadConversation(id);
-			if (!conv || conv.title === title) return;
-			await historyService.saveConversation({ ...conv, title });
+			if (!(await historyService.renameConversation(id, title))) return;
 			setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, title } : c)));
 			showToast("Conversation renamed", "success");
 		} catch {
