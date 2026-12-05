@@ -1,6 +1,6 @@
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
-import { saveFileAs } from "@/services/fileService";
+import { openPageInBrowser, saveFileAs } from "@/services/fileService";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { copyText, isMobile } from "@/utils/platform";
@@ -9,10 +9,15 @@ import { createPortal } from "react-dom";
 import styled, { keyframes } from "styled-components";
 
 /* A look at a page the model wrote, in a drawer beside the chat (a full
-   sheet on a phone). The frame may run the page's scripts, but it is
-   sandboxed without same-origin, so nothing in it can reach the app, its
-   storage or the device. Saving it and opening it in a browser shows it
-   with nothing held back. */
+   sheet on a phone). The frame is sandboxed without same-origin, so nothing
+   in it can reach the app, its storage or the device. It also inherits the
+   app's content policy, which blocks inline scripts, so a page that needs
+   them is opened in the default browser instead, from a temporary copy. */
+
+/** Whether the page has scripts or inline handlers the preview won't run. */
+export function hasScripts(html: string): boolean {
+	return /<script\b|\son[a-z]+\s*=/i.test(html);
+}
 
 const slideIn = keyframes`
   from { transform: translateX(24px); opacity: 0; }
@@ -169,6 +174,17 @@ export function HtmlPreview({ title, html, onClose }: { title: string; html: str
 		}
 	};
 
+	const openInBrowser = async () => {
+		try {
+			await openPageInBrowser(fileNameFor(title), html);
+		} catch (err) {
+			showToast(err instanceof Error ? err.message : String(err), "error");
+		}
+	};
+
+	const desktop = !isMobile();
+	const scripted = hasScripts(html);
+
 	return createPortal(
 		<Backdrop onClick={onClose}>
 			<Drawer role="dialog" aria-modal="true" aria-label={`Preview of ${title}`} onClick={(e) => e.stopPropagation()}>
@@ -187,10 +203,16 @@ export function HtmlPreview({ title, html, onClose }: { title: string; html: str
 						<Icon name="content_copy" size={15} />
 						<span>Copy</span>
 					</ToolBtn>
-					{!isMobile() && (
+					{desktop && (
 						<ToolBtn type="button" onClick={save} aria-label="Save page as a file" title="Save">
 							<Icon name="download" size={15} />
 							<span>Save</span>
+						</ToolBtn>
+					)}
+					{desktop && (
+						<ToolBtn type="button" onClick={openInBrowser} aria-label="Open page in your browser" title="Open in browser">
+							<Icon name="open_in_new" size={15} />
+							<span>Browser</span>
 						</ToolBtn>
 					)}
 					<ToolBtn ref={closeRef} type="button" aria-label="Close preview" title="Close" onClick={onClose}>
@@ -199,7 +221,13 @@ export function HtmlPreview({ title, html, onClose }: { title: string; html: str
 				</Top>
 				{view === "preview" ? (
 					<>
-						<Note>Sandboxed: the page runs on its own and can't reach Neurix or your files.</Note>
+						<Note>
+							{scripted
+								? desktop
+									? "Scripts don't run in this preview. Open it in your browser to try the page fully."
+									: "Scripts don't run in this preview. Copy the page to try it fully in a browser."
+								: "Shown on its own: the page can't reach Neurix or your files."}
+						</Note>
 						<Frame title={title} sandbox="allow-scripts" srcDoc={html} />
 					</>
 				) : (

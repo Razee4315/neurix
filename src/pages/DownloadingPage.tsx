@@ -50,7 +50,7 @@ const ModelName = styled.span`
 
 const QuantPill = styled.span`
 	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 11px;
+	font-size: 0.6875rem;
 	padding: 0.15rem 0.5rem;
 	border-radius: ${tokens.borderRadius.sm};
 	background: ${tokens.colors.surfaceContainerHigh};

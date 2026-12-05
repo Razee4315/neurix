@@ -848,6 +848,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
 		return `${folder}/${name}`;
 	},
 	open_workspace_file: () => null,
+	open_page_in_browser: () => null,
 	read_folder: ({ path }) => mockFolder(path),
 	search_folder: ({ path, question }) => ({
 		folder: mockFolder(path),

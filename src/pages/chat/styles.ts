@@ -84,7 +84,7 @@ export const VariantSwitch = styled.div`
   gap: 0.125rem;
   margin-top: 0.375rem;
   font-family: ${tokens.typography.fontFamily.mono};
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   color: ${tokens.colors.onSurfaceVariant};
 
@@ -257,7 +257,7 @@ export const TypingDots = styled.div`
 `;
 
 export const SpeedBadge = styled.span`
-  font-size: 10px;
+  font-size: 0.625rem;
   font-family: ${tokens.typography.fontFamily.mono};
   color: ${tokens.colors.onSurfaceVariant};
   padding: 0.125rem 0.375rem;
@@ -429,7 +429,7 @@ export const TrustBadge = styled.span<{ $strict?: boolean }>`
   border: 1px solid ${({ $strict }) => ($strict ? alpha(tokens.colors.secondary, "80") : alpha(tokens.colors.outlineVariant, "cc"))};
   background: ${({ $strict }) => ($strict ? alpha(tokens.colors.secondary, "14") : "transparent")};
   color: ${({ $strict }) => ($strict ? tokens.colors.secondary : tokens.colors.onSurfaceVariant)};
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: ${tokens.typography.fontWeight.medium};
   white-space: nowrap;
 `;
@@ -463,7 +463,7 @@ export const EngineTag = styled.span`
   border-radius: ${tokens.borderRadius.sm};
   background: ${tokens.colors.surfaceContainerHigh};
   font-family: ${tokens.typography.fontFamily.mono};
-  font-size: 10.5px;
+  font-size: 0.656rem;
   color: ${tokens.colors.onSurfaceVariant};
   white-space: nowrap;
 `;
@@ -723,7 +723,7 @@ export const ComposerNote = styled.div`
   justify-content: center;
   gap: 0.375rem;
   padding-top: 0.5rem;
-  font-size: 11.5px;
+  font-size: 0.719rem;
   color: ${tokens.colors.onSurfaceVariant};
 `;
 
@@ -732,7 +732,7 @@ export const CharCounter = styled.span<{ $over: boolean }>`
   position: absolute;
   top: -1.5rem;
   right: 0.75rem;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-family: ${tokens.typography.fontFamily.mono};
   color: ${({ $over }) => ($over ? tokens.colors.error : tokens.colors.onSurfaceVariant)};
   background: ${tokens.colors.surfaceContainer};

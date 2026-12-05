@@ -24,3 +24,8 @@ export async function writeWorkspaceFile(
 export async function openWorkspaceFile(path: string): Promise<void> {
 	return invoke("open_workspace_file", { path });
 }
+
+/** Open a page in the default browser, from a temporary copy, so its scripts run outside the app. */
+export async function openPageInBrowser(name: string, content: string): Promise<void> {
+	return invoke("open_page_in_browser", { name, content });
+}
