@@ -56,7 +56,7 @@ jobs:
             echo "Commits since tag: $COMMITS_SINCE"
 
             if [ "$COMMITS_SINCE" -eq "0" ]; then
-              echo "Nothing new — skipping release"
+              echo "Nothing new, skipping release"
               echo "should_release=false" >> $GITHUB_OUTPUT
               echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
               exit 0
@@ -79,7 +79,7 @@ jobs:
             echo "should_release=true" >> $GITHUB_OUTPUT
             echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
           else
-            echo "No tag for v$CURRENT_VERSION — first release"
+            echo "No tag for v$CURRENT_VERSION: first release"
             echo "should_release=true" >> $GITHUB_OUTPUT
             echo "version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
           fi
@@ -168,7 +168,7 @@ jobs:
 
             Your AI. Your phone. No cloud. No subscription. No limits.
 
-            Run current small language models directly on your device — fully offline, completely private.
+            Run current small language models directly on your device: fully offline, completely private.
 
             ### Downloads
 
@@ -182,14 +182,14 @@ jobs:
             ### Android Sideload
             1. Enable **Install unknown apps** in Android settings
             2. Download `.apk` and tap to install
-            3. Download a model inside the app — works fully offline after that
+            3. Download a model inside the app; it works fully offline after that
           releaseDraft: false
           prerelease: false
 
       # Retry once after a brief pause if the first attempt failed. Most
       # tauri-build failures in CI are transient CDN issues (502/504 on
       # github.com release downloads of NSIS or WiX). Retrying after 30s is
-      # almost always enough — and saves us from re-running the whole job
+      # almost always enough, and saves us from re-running the whole job
       # which would also re-do the 5+ minute Rust compile.
       - name: Pause before retry
         if: steps.build_windows.outcome == 'failure'
@@ -212,7 +212,7 @@ jobs:
 
             Your AI. Your phone. No cloud. No subscription. No limits.
 
-            Run current small language models directly on your device — fully offline, completely private.
+            Run current small language models directly on your device: fully offline, completely private.
 
             ### Downloads
 
@@ -226,13 +226,13 @@ jobs:
             ### Android Sideload
             1. Enable **Install unknown apps** in Android settings
             2. Download `.apk` and tap to install
-            3. Download a model inside the app — works fully offline after that
+            3. Download a model inside the app; it works fully offline after that
           releaseDraft: false
           prerelease: false
 
   # ─── Job 3: Android build ──────────────────────────────────────────────────
   # The build itself lives in android.yml, which CI also runs on every pull
-  # request — so the release uses a build that has already been exercised.
+  # request, so the release uses a build that has already been exercised.
   release-android:
     name: Release Android (APK + AAB)
     needs: [check-and-bump, release-windows]
