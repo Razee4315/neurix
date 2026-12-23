@@ -53,7 +53,7 @@ export function ModelMeters({ quality, speed }: { quality: number; speed: number
 	return (
 		<>
 			<Meter label="Quality" value={quality} />
-			<Meter label="Speed" value={speed} color={tokens.colors.secondary} />
+			<Meter label="Speed" value={speed} />
 		</>
 	);
 }

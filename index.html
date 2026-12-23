@@ -6,10 +6,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#262624" />
     <link href="/assets/fonts/fonts.css" rel="stylesheet" />
+    <!-- Styles live in the page, not in the bundle, so the very first paint is already right. -->
+    <link href="/src/index.css" rel="stylesheet" />
     <title>Neurix</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown at once, before any script has loaded. React replaces it. -->
+    <div id="root">
+      <div class="boot" role="status" aria-label="Starting Neurix">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5.4" fill="#22211f" />
+          <g transform="translate(4.2 4.2) scale(0.65)">
+            <g fill="#f3efe6"><rect x="4" y="4" width="4.2" height="16" rx="2.1" /><rect x="15.8" y="4" width="4.2" height="16" rx="2.1" /></g>
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#22211f" stroke-width="6.4" stroke-linecap="round" />
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#d97757" stroke-width="4.2" stroke-linecap="round" />
+          </g>
+        </svg>
+        <span class="boot-bar"></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

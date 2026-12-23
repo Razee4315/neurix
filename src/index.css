@@ -5,6 +5,40 @@
   --safe-area-right: env(safe-area-inset-right, 0px);
 }
 
+/* What index.html shows until the app has started. BootScreen.tsx uses the same
+   classes, so nothing moves when React takes over. */
+.boot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.75rem;
+  background: rgb(var(--c-background, 38 38 36));
+}
+.boot svg { width: 72px; height: 72px; }
+.boot-bar {
+  width: 72px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgb(var(--c-surface-container-highest, 58 57 53));
+  opacity: 0;
+  /* Only when starting takes long enough to wonder about. */
+  animation: boot-show 0.3s ease-out 0.7s forwards;
+}
+.boot-bar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(var(--c-primary, 217 119 87));
+  animation: boot-slide 1.1s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+@keyframes boot-show { to { opacity: 1; } }
+@keyframes boot-slide { to { transform: translateX(150%); } }
+
 html {
   height: 100vh;
   height: 100dvh;

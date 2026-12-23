@@ -145,8 +145,8 @@ jobs:
           NEURIX_TEST_MODEL: ../test-models/LFM2.5-1.2B-Instruct-Q4_K_M.gguf
         run: cargo test real_model_end_to_end -- --ignored --nocapture
 
-  # Started by hand: the app without an installer, to try a branch on a real
-  # computer before it is released.
+  # Started by hand: the app and its installers, to try a branch on a real
+  # computer before it is released. Nothing is published.
   windows-app:
     name: Windows app (test build)
     if: github.event_name == 'workflow_dispatch'
@@ -174,14 +174,19 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build the app
-        run: npx tauri build --no-bundle
+      # The bundler downloads WiX and NSIS, and GitHub sometimes answers 502.
+      - name: Build the app and its installers
+        shell: bash
+        run: npx tauri build || { sleep 30; npx tauri build; }
 
       - name: Attach the app to the run
         uses: actions/upload-artifact@v4
         with:
           name: neurix-windows-test
-          path: src-tauri/target/release/neurix-tauri.exe
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
           retention-days: 7
 
   android:

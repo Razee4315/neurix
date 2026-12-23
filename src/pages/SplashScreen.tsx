@@ -1,205 +1,91 @@
 import { BootScreen } from "@/components/ui/BootScreen";
-import { Icon } from "@/components/ui/Icon";
-import { MountainScene } from "@/components/ui/Illustrations";
 import { NeurixLogo } from "@/components/ui/NeurixLogo";
 import { useAppContext } from "@/context/AppContext";
 import { modelService, notificationService, settingsService } from "@/services";
-import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
 
-/* ── Animations ── */
+/* ── Welcome: one sentence, one button ── */
 
-const fadeUp = keyframes`
-	from { opacity: 0; transform: translateY(12px); }
-	to { opacity: 1; transform: translateY(0); }
+const rise = keyframes`
+	from { opacity: 0; transform: translateY(14px); }
+	to { opacity: 1; transform: none; }
 `;
-
-/* ── Layout ── */
 
 const Container = styled.div`
+	position: relative;
 	height: 100vh;
 	height: 100dvh;
-	width: 100%;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: space-between;
-	overflow-y: auto;
-	overflow-x: hidden;
-	padding: clamp(1.25rem, 3.5vh, 2.5rem) 1.5rem clamp(1rem, 2.5vh, 1.75rem);
-	background: ${tokens.surfaces.page};
-	position: relative;
-`;
-
-/* ── Hero Section (Logo + Artwork + Copy) ── */
-
-const HeroSection = styled.main`
-	flex: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	overflow-y: auto;
+	background: ${tokens.surfaces.page};
+	/* A little above the middle, where the eye rests. */
+	padding: calc(env(safe-area-inset-top, 0px) + 1.5rem) 0 calc(env(safe-area-inset-bottom, 0px) + 12vh);
+`;
+
+const Copy = styled.main`
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 	width: 100%;
-	max-width: 26rem;
+	padding: 0 1.5rem;
 	text-align: center;
-	min-height: 0;
-	gap: clamp(1rem, 2.5vh, 1.75rem);
-	position: relative;
-	z-index: 1;
+
+	> * { animation: ${rise} 0.6s ${tokens.animation.easing.enter} both; }
+	> :nth-child(2) { animation-delay: 0.06s; }
+	> :nth-child(3) { animation-delay: 0.12s; }
+	> :nth-child(4) { animation-delay: 0.18s; }
 `;
 
-const LogoBlock = styled.div`
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 0.625rem;
-	animation: ${fadeUp} 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
-`;
-
-const LogoRow = styled.div`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.75rem;
-`;
-
-const BrandName = styled.h1`
+const Headline = styled.h1`
+	margin-top: clamp(1.25rem, 3.5vh, 2rem);
 	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: clamp(1.75rem, 6vw, 2.375rem);
+	font-size: clamp(1.75rem, 8.7vw, 4.25rem);
 	font-weight: ${tokens.typography.fontWeight.bold};
-	letter-spacing: ${tokens.typography.letterSpacing.tight};
+	line-height: 1.05;
+	letter-spacing: -0.04em;
 	color: ${tokens.colors.onSurface};
-	line-height: 1;
 
-	span {
-		color: ${tokens.colors.primary};
-	}
-`;
-
-const Eyebrow = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const TextBlock = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.625rem;
-	animation: ${fadeUp} 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
-`;
-
-const Headline = styled.h2`
-	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: clamp(1.5rem, 5.2vw, 2.125rem);
-	font-weight: ${tokens.typography.fontWeight.bold};
-	line-height: ${tokens.typography.lineHeight.snug};
-	letter-spacing: ${tokens.typography.letterSpacing.tight};
-	color: ${tokens.colors.onSurface};
-	text-wrap: balance;
-`;
-
-const AccentText = styled.span`
-	color: ${tokens.colors.primary};
+	/* Break between the sentences, never inside one. */
+	span { display: inline-block; }
 `;
 
 const Subtitle = styled.p`
+	margin-top: 0.875rem;
+	font-size: ${tokens.typography.fontSize.lg};
 	color: ${tokens.colors.onSurfaceVariant};
-	font-size: ${tokens.typography.fontSize.base};
-	max-width: 23rem;
-	margin: 0 auto;
-	line-height: ${tokens.typography.lineHeight.relaxed};
 `;
 
-/* ── Footer ── */
-
-const Footer = styled.footer`
-	width: 100%;
-	max-width: 24rem;
-	display: flex;
-	flex-direction: column;
-	gap: 0.625rem;
-	flex-shrink: 0;
-	position: relative;
-	z-index: 1;
-	animation: ${fadeUp} 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
-`;
-
-const GetStartedButton = styled.button`
-	width: 100%;
-	min-height: 48px;
-	padding: 0.875rem 1.25rem;
+const Start = styled.button`
+	margin-top: clamp(1.5rem, 4vh, 2.25rem);
+	min-height: 52px;
+	min-width: min(18rem, 100%);
+	padding: 0 2rem;
+	border: none;
 	border-radius: ${tokens.borderRadius.lg};
 	background: ${tokens.colors.primary};
 	color: ${tokens.colors.onPrimaryFixed};
-	font-family: ${tokens.typography.fontFamily.label};
-	font-size: ${tokens.typography.fontSize.md};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	border: none;
-	cursor: pointer;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 0.5rem;
-	transition:
-		transform ${tokens.transitions.fast},
-		filter ${tokens.transitions.fast};
-
-	&:hover {
-		filter: brightness(1.06);
-	}
-	&:active {
-		transform: scale(0.98);
-	}
-	&:focus-visible {
-		outline: 2px solid ${tokens.colors.onSurface};
-		outline-offset: 2px;
-	}
-`;
-
-const SecurityBadge = styled.div`
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	align-self: center;
-	gap: 0.4rem;
-	padding: 0.3rem 0.75rem;
-	border-radius: ${tokens.borderRadius.circle};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-`;
-
-const BadgeLabel = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	color: ${tokens.colors.secondary};
+	font-size: ${tokens.typography.fontSize.lg};
 	font-weight: ${tokens.typography.fontWeight.semibold};
-`;
+	cursor: pointer;
+	transition: transform ${tokens.transitions.fast}, filter ${tokens.transitions.fast};
 
-const SceneWrap = styled.div`
-	width: 100%;
-	display: flex;
-	justify-content: center;
-	animation: ${fadeUp} 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
-`;
-
-const HeroArt = styled(MountainScene)`
-	max-width: 24rem;
-	box-shadow: 0 1px 0 ${alpha(tokens.colors.primary, "22")};
+	&:hover { filter: brightness(1.06); }
+	&:active { transform: scale(0.98); }
+	&:focus-visible { outline: 2px solid ${tokens.colors.onSurface}; outline-offset: 3px; }
 `;
 
 /* ── Component ── */
 
 export function SplashScreen() {
 	const navigate = useNavigate();
-	const { loadModel, updateSettings } = useAppContext();
+	const { loadModel } = useAppContext();
 	const [ready, setReady] = useState(false);
 
 	useEffect(() => {
@@ -243,73 +129,16 @@ export function SplashScreen() {
 
 	return (
 		<Container data-testid="splash-screen" data-tauri-drag-region>
-			<HeroSection>
-				<LogoBlock>
-					<LogoRow>
-						<NeurixLogo size={44} />
-						<BrandName>
-							NEU<span>RIX</span>
-						</BrandName>
-					</LogoRow>
-					<Eyebrow>Sovereign Local Intelligence</Eyebrow>
-				</LogoBlock>
-
-				<SceneWrap>
-					<HeroArt />
-				</SceneWrap>
-
-				<TextBlock>
-					<Headline>
-						Your AI. Your device. <AccentText>No cloud.</AccentText>
-					</Headline>
-					<Subtitle>
-						Download a GGUF model once, then reason, write, and code anywhere:
-						at high altitude, in flight, or completely off-grid.
-					</Subtitle>
-				</TextBlock>
-			</HeroSection>
-
-			<Footer>
-				<GetStartedButton
-					type="button"
-					onClick={() => navigate("/onboarding")}
-					data-testid="get-started-button"
-				>
+			<Copy>
+				<NeurixLogo size={56} />
+				<Headline>
+					<span>Your own AI.</span> <span>No internet needed.</span>
+				</Headline>
+				<Subtitle>Free and private.</Subtitle>
+				<Start type="button" onClick={() => navigate("/onboarding")} data-testid="get-started-button">
 					Get started
-					<Icon name="arrow_forward" size={18} />
-				</GetStartedButton>
-				<SkipLink
-					type="button"
-					onClick={() => {
-						updateSettings({ onboarding_done: true }).catch(() => {});
-						navigate("/store");
-					}}
-				>
-					Browse all models
-				</SkipLink>
-				<SecurityBadge>
-					<Icon
-						name="verified_user"
-						size={13}
-						fill
-						color={tokens.colors.secondary}
-					/>
-					<BadgeLabel>100% Private · Zero Account · Offline</BadgeLabel>
-				</SecurityBadge>
-			</Footer>
+				</Start>
+			</Copy>
 		</Container>
 	);
 }
-
-const SkipLink = styled.button`
-  border: none;
-  background: transparent;
-  color: ${tokens.colors.onSurfaceVariant};
-  font-size: ${tokens.typography.fontSize.sm};
-  font-weight: ${tokens.typography.fontWeight.medium};
-  padding: 0.5rem;
-  cursor: pointer;
-  align-self: center;
-
-  &:hover { color: ${tokens.colors.onSurface}; }
-`;

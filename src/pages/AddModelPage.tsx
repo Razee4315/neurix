@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { DetailsList } from "@/components/ui/DetailsList";
 import { Icon } from "@/components/ui/Icon";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { useAppContext } from "@/context/AppContext";
@@ -18,48 +19,29 @@ const BROWSE_URL =
 
 const SAMPLE_REPOS = [
 	{
-		label: "Qwen 3.5 4B GGUF",
+		label: "Qwen 3.5 4B",
 		repo: "unsloth/Qwen3.5-4B-GGUF",
 		url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
 	},
 	{
-		label: "Gemma 4 E2B GGUF",
+		label: "Gemma 4 E2B",
 		repo: "google/gemma-4-E2B-it-qat-q4_0-gguf",
 		url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf",
 	},
 	{
-		label: "Llama 3.2 3B GGUF",
+		label: "Llama 3.2 3B",
 		repo: "bartowski/Llama-3.2-3B-Instruct-GGUF",
 		url: "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF",
 	},
 ] as const;
 
-const QUANT_GUIDE = [
-	{
-		code: "Q4_K_M",
-		badge: "Recommended default",
-		summary:
-			"4-bit k-quant medium. Best balance of memory footprint and answer quality; streams smoothly on both multi-core CPU and GPU offload.",
-	},
-	{
-		code: "Q5_K_M",
-		badge: "Higher accuracy",
-		summary:
-			"5-bit k-quant medium (~18% larger than Q4_K_M). Recovers subtle coding and math accuracy when your device has extra RAM or VRAM headroom.",
-	},
-	{
-		code: "Q8_0",
-		badge: "Near-lossless 8-bit",
-		summary:
-			"8-bit weights (~2× the memory of Q4_K_M). Matches unquantized quality, but requires twice the memory bandwidth, so it runs best with GPU layer offload.",
-	},
-	{
-		code: "IQ4_XS",
-		badge: "Ultra-compact I-quant",
-		summary:
-			"Importance-matrix 4-bit extra-small. Fits larger parameter models into tight RAM budgets, with slightly higher CPU unpacking work per token.",
-	},
-] as const;
+/* What the codes in file names mean, for the one place they cannot be avoided. */
+const QUANT_GUIDE: [string, string][] = [
+	["Q4_K_M", "Best for most devices"],
+	["Q5_K_M", "A bit better, a bit bigger"],
+	["Q8_0", "Best quality, twice the memory"],
+	["IQ4_XS", "Smallest, a bit slower"],
+];
 
 /* ── Styles ── */
 
@@ -116,18 +98,6 @@ const Intro = styled.p`
 	font-size: ${tokens.typography.fontSize.base};
 	color: ${tokens.colors.onSurfaceVariant};
 	line-height: ${tokens.typography.lineHeight.relaxed};
-`;
-
-const Steps = styled.ol`
-	margin: 0.75rem 0 0;
-	padding-left: 1.25rem;
-	font-size: ${tokens.typography.fontSize.sm};
-	color: ${tokens.colors.onSurfaceVariant};
-	line-height: ${tokens.typography.lineHeight.relaxed};
-
-	li + li {
-		margin-top: 0.25rem;
-	}
 `;
 
 const BrowseButton = styled.button`
@@ -230,65 +200,6 @@ const ExampleChip = styled.button`
 	}
 `;
 
-const QuantGuideSection = styled.section`
-	margin-top: 1.75rem;
-	display: flex;
-	flex-direction: column;
-	gap: 0.625rem;
-`;
-
-const QuantGuideGrid = styled.div`
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.625rem;
-
-	@media (max-width: 540px) {
-		grid-template-columns: 1fr;
-	}
-`;
-
-const QuantCard = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.35rem;
-	padding: 0.875rem;
-	border-radius: ${tokens.borderRadius.lg};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-`;
-
-const QuantCardHead = styled.div`
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem;
-`;
-
-const QuantCode = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: ${tokens.typography.fontSize.sm};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	color: ${tokens.colors.primary};
-`;
-
-const QuantBadge = styled.span`
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	padding: 0.15rem 0.45rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${tokens.colors.surfaceContainerHigh};
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const QuantText = styled.p`
-	margin: 0;
-	font-size: ${tokens.typography.fontSize.xs};
-	line-height: 1.5;
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
 const Notice = styled.div<{ $tone: "warn" | "info" }>`
   display: flex;
   gap: 0.5rem;
@@ -313,8 +224,6 @@ const Author = styled.span`
   font-size: ${tokens.typography.fontSize.sm};
   color: ${tokens.colors.primary};
   font-weight: ${tokens.typography.fontWeight.semibold};
-  text-transform: uppercase;
-  letter-spacing: ${tokens.typography.letterSpacing.wider};
 `;
 
 const RepoName = styled.h2`
@@ -343,8 +252,6 @@ const Fact = styled.span`
 
 const SectionLabel = styled.h3`
   font-size: ${tokens.typography.fontSize.sm};
-  text-transform: uppercase;
-  letter-spacing: ${tokens.typography.letterSpacing.widest};
   color: ${tokens.colors.onSurfaceVariant};
   margin: 1.25rem 0 0.5rem 0.25rem;
 `;
@@ -520,7 +427,7 @@ export function AddModelPage() {
 	const chosen = hub?.files.find((f) => f.filename === selected) ?? null;
 
 	return (
-		<AppLayout title="Add from Hugging Face" back="/store">
+		<AppLayout title="Add your own" back="/store">
 			<OfflineBanner />
 			<Page>
 				{airGapped && (
@@ -532,39 +439,26 @@ export function AddModelPage() {
 								color={tokens.colors.secondary}
 							/>
 							<span>
-								<strong>Air-Gap Mode Active:</strong> Outbound Hugging Face
-								inspection and model downloads are disabled while Air-Gap Lock
-								is enabled.
+								Offline mode is on, so nothing can be downloaded.
 							</span>
 						</AirGapText>
-						<AirGapBtn type="button" onClick={() => navigate("/settings")}>
-							Open Settings
+						<AirGapBtn type="button" onClick={() => navigate("/settings/privacy")}>
+							Change
 						</AirGapBtn>
 					</AirGapBanner>
 				)}
 
 				<Intro>
-					Neurix can run most chat models published on Hugging Face in the GGUF
-					format, not only the ones in the store.
+					Paste a link to a model on Hugging Face. Neurix checks that it runs
+					here before anything downloads.
 				</Intro>
-				<Steps>
-					<li>
-						Find a model on Hugging Face. Its name usually ends in
-						&ldquo;GGUF&rdquo;.
-					</li>
-					<li>Copy the link of its page, or of one of its .gguf files.</li>
-					<li>
-						Paste it below. Neurix checks that it will run on this device before
-						anything downloads.
-					</li>
-				</Steps>
 				<BrowseButton
 					type="button"
 					onClick={() => openUrl(BROWSE_URL).catch(() => {})}
 					disabled={airGapped}
 				>
 					<Icon name="open_in_new" size={14} />
-					Browse GGUF models on Hugging Face
+					Find one on Hugging Face
 				</BrowseButton>
 
 				<Form onSubmit={check}>
@@ -589,7 +483,7 @@ export function AddModelPage() {
 				</Form>
 
 				<ExamplesBlock>
-					<ExamplesLabel>Popular GGUF examples:</ExamplesLabel>
+					<ExamplesLabel>Or try:</ExamplesLabel>
 					{SAMPLE_REPOS.map((sample) => (
 						<ExampleChip
 							key={sample.repo}
@@ -685,32 +579,13 @@ export function AddModelPage() {
 									: "Choose a file"}
 						</AddButton>
 						<Small>
-							Models you add come from their own authors on Hugging Face. Neurix
-							doesn&rsquo;t make, review or filter them, and you are responsible
+							Neurix does not make or review models you add. You are responsible
 							for how you use them.
 						</Small>
 					</Result>
 				)}
 
-				<QuantGuideSection aria-labelledby="quant-guide-heading">
-					<SectionLabel
-						id="quant-guide-heading"
-						style={{ margin: "0 0 0.25rem 0.125rem" }}
-					>
-						Quantization guide (CPU vs GPU tradeoffs)
-					</SectionLabel>
-					<QuantGuideGrid>
-						{QUANT_GUIDE.map((q) => (
-							<QuantCard key={q.code}>
-								<QuantCardHead>
-									<QuantCode>{q.code}</QuantCode>
-									<QuantBadge>{q.badge}</QuantBadge>
-								</QuantCardHead>
-								<QuantText>{q.summary}</QuantText>
-							</QuantCard>
-						))}
-					</QuantGuideGrid>
-				</QuantGuideSection>
+				<DetailsList title="Which file should I pick?" rows={QUANT_GUIDE} />
 			</Page>
 		</AppLayout>
 	);

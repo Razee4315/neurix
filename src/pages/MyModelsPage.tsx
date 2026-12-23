@@ -1,8 +1,10 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { ModelTabs } from "@/components/layout/ModelTabs";
+import { DetailsList } from "@/components/ui/DetailsList";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { EmptyArt } from "@/components/ui/Illustrations";
 import { LoadingOverlay } from "@/components/ui/LoadingOverlay";
 import { useToast } from "@/components/ui/Toast";
 import { useAppContext } from "@/context/AppContext";
@@ -32,117 +34,6 @@ const Page = styled.div`
 `;
 
 /* ── Device & Engine Readiness Bento ── */
-
-const ReadinessBento = styled.section`
-	display: flex;
-	flex-direction: column;
-	gap: 0.75rem;
-	margin-bottom: 1.25rem;
-	padding: 1rem 1.125rem;
-	border-radius: ${tokens.borderRadius.xl};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-`;
-
-const BentoHeader = styled.div`
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 0.5rem;
-`;
-
-const BentoTitleGroup = styled.div`
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.5rem;
-`;
-
-const BentoTitle = styled.h2`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.375rem;
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.12em;
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const EngineStatusChip = styled.span<{ $active: boolean }>`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	padding: 0.175rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${({ $active }) =>
-		$active
-			? alpha(tokens.colors.primary, "1a")
-			: tokens.colors.surfaceContainerHigh};
-	color: ${({ $active }) =>
-		$active ? tokens.colors.primary : tokens.colors.onSurfaceVariant};
-`;
-
-const EngineControlsBtn = styled.button`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-	padding: 0.3rem 0.65rem;
-	border-radius: ${tokens.borderRadius.md};
-	border: 1px solid ${tokens.colors.outlineVariant};
-	background: ${tokens.colors.surfaceContainerHigh};
-	color: ${tokens.colors.onSurface};
-	font-size: ${tokens.typography.fontSize.xs};
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	cursor: pointer;
-	transition: background ${tokens.transitions.fast};
-
-	&:hover {
-		background: ${tokens.colors.surfaceContainerHighest};
-	}
-`;
-
-const BentoGrid = styled.div`
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 0.5rem;
-
-	@media (max-width: 720px) {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-`;
-
-const BentoCell = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.2rem;
-	padding: 0.625rem 0.75rem;
-	border-radius: ${tokens.borderRadius.lg};
-	background: ${tokens.colors.surfaceContainer};
-	border: 1px solid ${alpha(tokens.colors.outlineVariant, "80")};
-`;
-
-const BentoCellLabel = styled.span`
-	font-size: 0.6875rem;
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const BentoCellValue = styled.span<{ $accent?: "primary" | "secondary" }>`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-variant-numeric: tabular-nums;
-	font-size: ${tokens.typography.fontSize.sm};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	color: ${({ $accent }) =>
-		$accent === "primary"
-			? tokens.colors.primary
-			: $accent === "secondary"
-				? tokens.colors.secondary
-				: tokens.colors.onSurface};
-`;
 
 const EmptyModelsBox = styled.div`
 	display: flex;
@@ -256,36 +147,6 @@ const StorageFill = styled.div<{ $pct: number }>`
 
 /* ── Model List ── */
 
-const ListHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.75rem;
-`;
-
-const ListTitle = styled.h2`
-  font-family: ${tokens.typography.fontFamily.headline};
-  font-size: ${tokens.typography.fontSize.md};
-  font-weight: ${tokens.typography.fontWeight.medium};
-  color: ${tokens.colors.onSurface};
-`;
-
-const AddButton = styled.button`
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  background: none;
-  border: none;
-  color: ${tokens.colors.primary};
-  font-size: ${tokens.typography.fontSize.sm};
-  font-weight: ${tokens.typography.fontWeight.medium};
-  cursor: pointer;
-  transition: opacity ${tokens.transitions.fast};
-
-  &:hover { opacity: 0.7; }
-  &:active { transform: scale(0.95); }
-`;
-
 const slideIn = keyframes`
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -298,25 +159,19 @@ const Cards = styled.div`
 `;
 
 const Card = styled.div<{ $active: boolean }>`
-  background: ${({ $active }) =>
-		$active
-			? tokens.colors.surfaceContainerHigh
-			: tokens.colors.surfaceContainerLow};
-  border-radius: ${tokens.borderRadius.lg};
-  padding: 1rem;
-  animation: ${slideIn} 0.3s ease-out both;
-  border: 2px solid ${({ $active }) =>
-		$active ? tokens.colors.primary : "transparent"};
-  ${({ $active }) => $active && `
-    box-shadow: 0 0 0 1px ${alpha(tokens.colors.primary, "20")};
-  `}
-`;
-
-const CardTop = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.5rem;
+  gap: 0.5rem;
+  padding: 0.75rem 0.5rem 0.75rem 1.125rem;
+  border-radius: ${tokens.borderRadius.xl};
+  background: ${tokens.colors.surfaceContainerLow};
+  border: 1px solid ${({ $active }) => ($active ? tokens.colors.outline : "transparent")};
+  animation: ${slideIn} 0.3s ease-out both;
+`;
+
+const CardInfo = styled.div`
+  flex: 1;
+  min-width: 0;
 `;
 
 const CardName = styled.div`
@@ -333,66 +188,41 @@ const ModelName = styled.span`
 `;
 
 const ActiveBadge = styled.span`
-  font-size: ${tokens.typography.fontSize.xs};
-  font-weight: ${tokens.typography.fontWeight.bold};
-  padding: 0.25rem 0.5rem;
-  border-radius: ${tokens.borderRadius.md};
-  background: ${tokens.colors.primary};
-  color: ${tokens.colors.onPrimaryFixed};
-`;
-
-const CardMeta = styled.div`
-  display: flex;
-  gap: 0.75rem;
-  font-size: ${tokens.typography.fontSize.sm};
-  color: ${tokens.colors.onSurfaceVariant};
-  margin-bottom: 0.75rem;
-`;
-
-const CardActions = styled.div`
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: 0.5rem;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: ${tokens.colors.primary};
+  }
+`;
+
+const CardMeta = styled.p`
+  margin-top: 0.125rem;
+  font-size: ${tokens.typography.fontSize.base};
+  color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const UseBtn = styled.button<{ $active: boolean }>`
-  flex: 1;
-  height: 44px;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 1.125rem;
   border-radius: ${tokens.borderRadius.lg};
   border: none;
-  font-size: ${tokens.typography.fontSize.sm};
-  font-weight: ${tokens.typography.fontWeight.bold};
+  background: ${({ $active }) => ($active ? tokens.colors.primary : tokens.colors.surfaceContainerHighest)};
+  color: ${({ $active }) => ($active ? tokens.colors.onPrimaryFixed : tokens.colors.onSurface)};
+  font-size: ${tokens.typography.fontSize.base};
+  font-weight: ${tokens.typography.fontWeight.semibold};
   cursor: pointer;
-  transition: all ${tokens.transitions.fast};
+  transition: filter ${tokens.transitions.fast}, transform ${tokens.transitions.fast};
 
-  ${({ $active }) =>
-		$active
-			? `
-    background: ${tokens.colors.primary};
-    color: ${tokens.colors.onPrimaryFixed};
-  `
-			: `
-    background: ${tokens.colors.surfaceContainerHighest};
-    color: ${tokens.colors.onSurface};
-    &:hover { background: ${tokens.colors.surfaceBright}; }
-  `}
-
+  &:hover { filter: brightness(1.08); }
   &:active { transform: scale(0.98); }
-`;
-
-const DeleteBtn = styled.button`
-  width: 44px;
-  height: 44px;
-  border-radius: ${tokens.borderRadius.lg};
-  border: none;
-  background: ${alpha(tokens.colors.error, "12")};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background ${tokens.transitions.fast};
-
-  &:hover { background: ${alpha(tokens.colors.error, "22")}; }
-  &:active { transform: scale(0.95); }
+  &:disabled { opacity: 0.5; cursor: default; }
 `;
 
 /* ── Downloading Section ── */
@@ -793,12 +623,21 @@ export function MyModelsPage() {
 			: deviceInfo?.inference_threads) ??
 		4;
 
+	const engine: [string, string][] = [
+		["Memory", ramGb ? `${ramGb} GB` : "8 GB or more"],
+		["Processor threads", String(threads)],
+		["Graphics card", gpuLayers > 0 ? `${gpuLayers} layers` : "Not used"],
+		["Conversation memory", kvQuant],
+		["Flash attention", flashAttn],
+		...(activeModelInfo ? [["Remembers up to", `${activeModelInfo.context_length.toLocaleString()} tokens`] as [string, string]] : []),
+	];
+
 	return (
-		<AppLayout title="My Models">
+		<AppLayout title="Models">
 			{loadingName && (
 				<LoadingOverlay
-					title={`Loading ${loadingName}`}
-					subtitle="This can take a few seconds…"
+					title={`Waking up ${loadingName}`}
+					subtitle="This takes a few seconds."
 				/>
 			)}
 			<Page
@@ -810,61 +649,7 @@ export function MyModelsPage() {
 					<RefreshSpinner />
 				</PullIndicator>
 
-				<ReadinessBento aria-label="Device and Engine Readiness">
-					<BentoHeader>
-						<BentoTitleGroup>
-							<BentoTitle>
-								<Icon name="memory" size={14} color={tokens.colors.primary} />
-								Device & Engine Readiness
-							</BentoTitle>
-							<EngineStatusChip $active={Boolean(activeModelInfo)}>
-								<Icon
-									name={activeModelInfo ? "check_circle" : "deployed_code"}
-									size={12}
-								/>
-								{activeModelInfo
-									? `${activeModelInfo.name} · ${activeModelInfo.context_length.toLocaleString()} ctx`
-									: loadingModelId
-										? "Warming model…"
-										: "Engine standby"}
-							</EngineStatusChip>
-						</BentoTitleGroup>
-						<EngineControlsBtn
-							type="button"
-							onClick={() => navigate("/settings")}
-						>
-							<Icon name="settings" size={13} />
-							Engine controls
-						</EngineControlsBtn>
-					</BentoHeader>
-
-					<BentoGrid>
-						<BentoCell>
-							<BentoCellLabel>KV Cache Quant</BentoCellLabel>
-							<BentoCellValue $accent="primary">{kvQuant}</BentoCellValue>
-						</BentoCell>
-						<BentoCell>
-							<BentoCellLabel>Flash Attention</BentoCellLabel>
-							<BentoCellValue $accent={flashAttn === "On" ? "primary" : undefined}>
-								{flashAttn}
-							</BentoCellValue>
-						</BentoCell>
-						<BentoCell>
-							<BentoCellLabel>GPU Offload</BentoCellLabel>
-							<BentoCellValue $accent={gpuLayers > 0 ? "secondary" : undefined}>
-								{gpuLayers > 0 ? `${gpuLayers} layers` : "0 (CPU)"}
-							</BentoCellValue>
-						</BentoCell>
-						<BentoCell>
-							<BentoCellLabel>System RAM</BentoCellLabel>
-							<BentoCellValue>{ramGb ? `${ramGb} GB` : "8 GB+"}</BentoCellValue>
-						</BentoCell>
-						<BentoCell>
-							<BentoCellLabel>CPU Threads</BentoCellLabel>
-							<BentoCellValue>{threads} threads</BentoCellValue>
-						</BentoCell>
-					</BentoGrid>
-				</ReadinessBento>
+				<ModelTabs current="installed" />
 
 				{models.length > 3 && (
 					<SearchBox>
@@ -969,10 +754,10 @@ export function MyModelsPage() {
 												Pause
 											</DownloadActionBtn>
 										)}
-										{(dl.status === "paused" || dl.status === "failed") && (
+										{(dl.status === "paused" || dl.status === "failed") && !dl.blockedByWifi && (
 												<DownloadActionBtn
 													type="button"
-													$primary={!dl.blockedByWifi}
+													$primary
 													onClick={() => resumeDownload(dl.model)}
 												>
 													<Icon
@@ -993,7 +778,7 @@ export function MyModelsPage() {
 												}
 											>
 												<Icon name="download" size={16} />
-												Use this connection
+												Download anyway
 											</DownloadActionBtn>
 										)}
 										{dl.status !== "verifying" && (
@@ -1014,14 +799,6 @@ export function MyModelsPage() {
 					</DownloadSection>
 				)}
 
-				<ListHeader>
-					<ListTitle>Installed</ListTitle>
-					<AddButton type="button" onClick={() => navigate("/store")}>
-						<Icon name="add" size={16} color={tokens.colors.primary} />
-						Browse Store
-					</AddButton>
-				</ListHeader>
-
 				{status === "loading" ? (
 					<EmptyState icon="deployed_code" message="Loading your models…" />
 				) : status === "error" ? (
@@ -1037,11 +814,9 @@ export function MyModelsPage() {
 					</EmptyState>
 				) : models.length === 0 ? (
 					<EmptyModelsBox>
-						<EmptyArt kind="models" />
 						<EmptyModelsTitle>No models yet</EmptyModelsTitle>
 						<EmptyModelsSub>
-							Download one over WiFi and it&rsquo;s yours to use offline,
-							forever.
+							Download one and use it offline, forever.
 						</EmptyModelsSub>
 						<PrimaryCta type="button" onClick={() => navigate("/store")}>
 							<Icon name="download" size={16} />
@@ -1049,86 +824,71 @@ export function MyModelsPage() {
 						</PrimaryCta>
 					</EmptyModelsBox>
 				) : filtered.length === 0 ? (
-					<EmptyState art="search" message="No models match your search" />
+					<EmptyState icon="search" message="No models match your search" />
 				) : (
 					<Cards>
 						{filtered.map((m, i) => {
 							const isActive = activeModelId === m.id;
 							return (
-								<Card
-									key={m.id}
-									$active={isActive}
-									style={{ animationDelay: `${i * 50}ms` }}
-								>
-									<CardTop>
+								<Card key={m.id} $active={isActive} style={{ animationDelay: `${i * 50}ms` }}>
+									<CardInfo>
 										<CardName>
 											<ModelName>{m.name}</ModelName>
-											{isActive && <ActiveBadge>In use</ActiveBadge>}
 										</CardName>
-									</CardTop>
-									<CardMeta>
-										<span>{m.size_label}</span>
-										<span>
-											{m.tag === "Legacy"
-												? "Earlier model · newer ones answer better"
-												: m.tag === "Added"
-													? "Added from Hugging Face"
-													: m.tag}
-										</span>
-									</CardMeta>
-									{isActive && speed && (
-										<CardMeta role="status">
-											<span>
-												{speed.tokens_per_second.toFixed(1)} tokens/s writing ·{" "}
-												{speed.prompt_tokens_per_second.toFixed(0)} reading ·{" "}
-												{speed.threads} threads
-											</span>
-										</CardMeta>
-									)}
-									<CardActions>
-										<UseBtn
-											type="button"
-											$active={isActive}
-											onClick={() => handleUse(m)}
-											disabled={loadingModelId !== null}
-										>
-											{isActive ? "New chat" : "Use model"}
-										</UseBtn>
-										{isActive && (
-											<SecondaryBtn
-												type="button"
-												onClick={handleSpeedTest}
-												disabled={measuring}
-											>
-												{measuring ? "Measuring…" : "Speed test"}
-											</SecondaryBtn>
+										{isActive ? (
+											<CardMeta role={speed ? "status" : undefined}>
+												<ActiveBadge>
+													{speed
+														? `Writes ${speed.tokens_per_second.toFixed(1)} tokens a second`
+														: measuring
+															? "Measuring speed…"
+															: `In use · ${m.size_label}`}
+												</ActiveBadge>
+											</CardMeta>
+										) : (
+											<CardMeta>
+												{m.size_label} ·{" "}
+												{m.tag === "Legacy" ? "Newer ones answer better" : m.tag === "Added" ? "Added by you" : m.tag}
+											</CardMeta>
 										)}
-										{isActive && (
-											<SecondaryBtn
-												type="button"
-												onClick={handleUnload}
-												disabled={measuring}
-											>
-												Unload
-											</SecondaryBtn>
-										)}
-										<DeleteBtn
-											type="button"
-											onClick={() => handleDelete(m)}
-											aria-label={`Delete ${m.name}`}
-										>
-											<Icon
-												name="delete"
-												size={18}
-												color={tokens.colors.error}
-											/>
-										</DeleteBtn>
-									</CardActions>
+									</CardInfo>
+									<UseBtn
+										type="button"
+										$active={isActive}
+										onClick={() => handleUse(m)}
+										disabled={loadingModelId !== null}
+									>
+										{isActive ? "New chat" : "Use"}
+									</UseBtn>
+									<MoreMenu
+										label={`More for ${m.name}`}
+										items={[
+											...(isActive && !measuring
+												? [
+														{ label: "Speed test", icon: "speed", onSelect: () => void handleSpeedTest() },
+														{ label: "Stop using", icon: "power_settings_new", onSelect: () => void handleUnload() },
+													]
+												: []),
+											{
+												label: "Delete",
+												icon: "delete",
+												danger: true,
+												separated: isActive && !measuring,
+												onSelect: () => void handleDelete(m),
+											},
+										]}
+									/>
 								</Card>
 							);
 						})}
 					</Cards>
 				)}
+
+				<DetailsList title="Engine details" rows={engine}>
+					<SecondaryBtn type="button" onClick={() => navigate("/settings/advanced")}>
+						Change in Settings
+					</SecondaryBtn>
+				</DetailsList>
 			</Page>
 		</AppLayout>
 	);

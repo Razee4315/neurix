@@ -6,242 +6,128 @@ import { ThemePicker } from "@/components/ui/ThemePicker";
 import { useToast } from "@/components/ui/Toast";
 import { useAppContext } from "@/context/AppContext";
 import { useCharacters } from "@/context/CharacterContext";
-import { parseCloudImport } from "@/utils/cloudImport";
-import { accentOf } from "@/utils/characterAccent";
-import { clearChatAssignments } from "@/utils/chatMeta";
-import type { BenchmarkResult, KvCacheQuant, Settings } from "@/services/types";
 import { chatService, dataService, historyService, settingsService } from "@/services";
-import { alpha } from "@/theme/alpha";
-import { DEFAULT_THEME_ID, FONT_SCALES, type FontSize, isFontSize } from "@/theme/themes";
+import type { BenchmarkResult, KvCacheQuant, Settings } from "@/services/types";
+import {
+	DEFAULT_THEME_ID,
+	FONT_SCALES,
+	type FontSize,
+	SYSTEM_DARK_THEME_ID,
+	SYSTEM_LIGHT_THEME_ID,
+	SYSTEM_THEME_ID,
+	getTheme,
+	isFontSize,
+	isSystemTheme,
+	systemPrefersLight,
+} from "@/theme/themes";
+import { tokens } from "@/theme/tokens";
+import { characterLabel } from "@/utils/characterLabel";
+import { clearChatAssignments } from "@/utils/chatMeta";
+import { parseCloudImport } from "@/utils/cloudImport";
 import { isMac, isMobile, vibrate } from "@/utils/platform";
 import { type Prefs, setPref, usePrefs } from "@/utils/prefs";
-import { tokens } from "@/theme/tokens";
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useWide } from "@/utils/useWide";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import styled from "styled-components";
+import { AboutSection } from "./settings/AboutSection";
+import { Field, GroupTitle, PressRow, Row, Rows, SwitchRow, TextSize } from "./settings/parts";
 
-/* ── Styles ── */
+/**
+ * Settings, one topic at a time. A wide window shows the topics beside the
+ * one that is open; a phone shows the list first and opens each on its own
+ * page. The address says which: /settings/privacy.
+ */
+const SECTIONS = [
+	{ id: "appearance", label: "Appearance" },
+	{ id: "chat", label: "Chat" },
+	{ id: "privacy", label: "Privacy" },
+	{ id: "data", label: "Your data" },
+	{ id: "shortcuts", label: "Shortcuts", keyboardOnly: true },
+	{ id: "advanced", label: "Advanced" },
+	{ id: "about", label: "About" },
+] as const;
 
-const Page = styled.div`
-  max-width: 44rem;
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+const Panes = styled.div`
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 40rem);
+  gap: clamp(2rem, 6vw, 5.5rem);
+  max-width: 62rem;
   margin: 0 auto;
-  padding: 1.25rem;
+  padding: 2rem 2rem 5rem;
 `;
 
-/* ── Toggle Rows ── */
+const Topics = styled.nav`
+  position: sticky;
+  top: 2rem;
+  align-self: start;
+  display: grid;
+  gap: 2px;
+`;
 
-const Section = styled.div`
-  background: ${tokens.colors.surfaceContainerLow};
-  border: 1px solid ${tokens.colors.outlineVariant};
+const Topic = styled.button<{ $active: boolean }>`
+  min-height: 40px;
+  padding: 0 0.875rem;
+  border: none;
   border-radius: ${tokens.borderRadius.lg};
-  margin-bottom: 1rem;
-  overflow: hidden;
-`;
-
-const ToggleRow = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.875rem 1rem;
-  gap: 0.75rem;
-  transition: background ${tokens.transitions.fast};
-  border-radius: ${tokens.borderRadius.md};
-
-  &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
-`;
-
-const RowLeft = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex: 1;
-  min-width: 0;
-`;
-
-const RowIcon = styled.div`
-  width: 36px;
-  height: 36px;
-  border-radius: ${tokens.borderRadius.md};
-  background: ${tokens.colors.surfaceContainerHighest};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-`;
-
-const RowText = styled.div`
-  min-width: 0;
-`;
-
-const RowTitle = styled.div`
-  font-size: ${tokens.typography.fontSize.base};
+  background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHigh : "transparent")};
+  color: ${({ $active }) => ($active ? tokens.colors.onSurface : tokens.colors.onSurfaceVariant)};
+  font-size: ${tokens.typography.fontSize.md};
   font-weight: ${tokens.typography.fontWeight.medium};
-  color: ${tokens.colors.onSurface};
-`;
-
-/* The line under a setting explains it, so it wraps rather than being cut
-   off on a narrow phone. */
-const RowSub = styled.div`
-  font-size: ${tokens.typography.fontSize.sm};
-  line-height: 1.4;
-  color: ${tokens.colors.onSurfaceVariant};
-  overflow-wrap: anywhere;
-`;
-
-/* ── Toggle Switch ── */
-
-const Toggle = styled.button<{ $on: boolean }>`
-  /* A fingertip needs more than the switch's 22px. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -11px -4px;
-  }
-
-  width: 40px;
-  height: 22px;
-  border-radius: 11px;
-  border: none;
+  text-align: left;
   cursor: pointer;
-  position: relative;
-  flex-shrink: 0;
-  transition: background ${tokens.transitions.fast};
-  background: ${({ $on }) =>
-		$on ? tokens.colors.primary : tokens.colors.surfaceContainerHighest};
+  transition: background ${tokens.transitions.fast}, color ${tokens.transitions.fast};
 
-  &::after {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: ${({ $on }) => ($on ? "21px" : "3px")};
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: ${({ $on }) =>
-			$on ? tokens.colors.onPrimaryContainer : tokens.colors.outline};
-    transition: left ${tokens.transitions.fast};
-  }
+  &:hover { color: ${tokens.colors.onSurface}; }
 `;
 
-/* ── Version ── */
+const Heading = styled.h1`
+  margin-bottom: 1.75rem;
+  font-family: ${tokens.typography.fontFamily.headline};
+  font-size: ${tokens.typography.fontSize["3xl"]};
+  font-weight: ${tokens.typography.fontWeight.semibold};
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+`;
 
-/* Rows that act as a button reuse the row layout on a real <button>, so they
-   are reachable and operable from the keyboard. */
-const ActionRow = styled(ToggleRow)`
+const PhonePage = styled.div`
+  padding: 1rem 1.25rem 3rem;
+`;
+
+const TopicRow = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
+  min-height: 3.75rem;
   border: none;
-  background: transparent;
-  color: inherit;
+  background: none;
+  color: ${tokens.colors.onSurface};
   font: inherit;
+  font-size: ${tokens.typography.fontSize.lg};
+  font-weight: ${tokens.typography.fontWeight.medium};
   text-align: left;
   cursor: pointer;
 
-  &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
-  &:disabled { opacity: 0.6; cursor: default; }
+  span { margin-left: auto; font-size: ${tokens.typography.fontSize.md}; font-weight: ${tokens.typography.fontWeight.regular}; }
+  span, svg { color: ${tokens.colors.onSurfaceVariant}; }
 `;
 
-const SectionHeading = styled.h2`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: ${tokens.typography.fontFamily.headline};
+const Note = styled.p`
+  padding: 1rem 0;
   font-size: ${tokens.typography.fontSize.base};
-  font-weight: ${tokens.typography.fontWeight.bold};
-  color: ${tokens.colors.onSurface};
-  margin: 1.5rem 0.25rem 0.5rem;
-
-  &:first-child { margin-top: 0; }
-`;
-
-const AppearancePanel = styled(Section)`
-  padding: 0.875rem;
-`;
-
-const SizeLabel = styled.h3`
-  margin-top: 1rem;
-  font-size: ${tokens.typography.fontSize.sm};
-`;
-
-const Segments = styled.div`
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.25rem;
-  padding: 0.25rem;
-  margin-top: 0.75rem;
-  border-radius: ${tokens.borderRadius.xl};
-  background: ${tokens.colors.surfaceContainerHigh};
-`;
-
-const Segment = styled.button<{ $active: boolean; $scale: number }>`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  column-gap: 0.375rem;
-  min-height: 44px;
-  padding: 0.375rem 0.25rem;
-  border: none;
-  border-radius: ${tokens.borderRadius.lg};
-  background: ${({ $active }) => ($active ? tokens.colors.primary : "transparent")};
-  color: ${({ $active }) => ($active ? tokens.colors.onPrimaryFixed : tokens.colors.onSurfaceVariant)};
-  font-family: ${tokens.typography.fontFamily.headline};
-  font-weight: ${tokens.typography.fontWeight.bold};
-  font-size: ${tokens.typography.fontSize.xs};
-
-  > span:first-child { font-size: ${({ $scale }) => 16 * $scale}px; }
-  cursor: pointer;
-  transition: background ${tokens.transitions.fast};
-`;
-
-const EngineRow = styled(ToggleRow)`
-  flex-wrap: wrap;
-  > :last-child { margin-left: auto; }
-`;
-
-const EngineControl = styled.select`
-  max-width: 100%;
-  min-height: 42px;
-  padding: 0.375rem 0.625rem;
-  background: ${tokens.colors.surfaceContainerHigh};
-  color: ${tokens.colors.onSurface};
-  border: 1px solid ${tokens.colors.outlineVariant};
-  border-radius: ${tokens.borderRadius.md};
-  font: inherit;
-
-  &:focus-visible { outline: 2px solid ${tokens.colors.primary}; }
-  &:disabled { opacity: 0.6; }
-`;
-
-const LayerInput = styled(EngineControl)`
-  width: 5rem;
-`;
-
-const PrivacyPanel = styled(Section)`
-  > :first-child {
-    background: ${alpha(tokens.colors.primary, "12")};
-    border-bottom: 1px solid ${tokens.colors.outlineVariant};
-  }
-`;
-
-const Result = styled.div`
-  margin: 0 1rem 0.875rem;
-  padding: 0.75rem 0.875rem;
-  border-radius: ${tokens.borderRadius.lg};
-  background: ${alpha(tokens.colors.secondary, "14")};
-  border: 1px solid ${alpha(tokens.colors.secondary, "40")};
-  font-size: ${tokens.typography.fontSize.sm};
-  line-height: ${tokens.typography.lineHeight.relaxed};
-  color: ${tokens.colors.onSurface};
-
-  strong {
-    font-family: ${tokens.typography.fontFamily.mono};
-    color: ${tokens.colors.secondary};
-  }
+  line-height: 1.5;
+  color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const CONTEXT_CHOICES = [0, 2048, 4096, 8192, 16384, 32768];
 const REPLY_CHOICES = [512, 1024, 2048, 4096, 8192];
 const THREAD_CHOICES = Array.from({ length: 17 }, (_, i) => i);
+
+const SIZES = Object.keys(FONT_SCALES) as FontSize[];
+const SIZE_NAMES: Record<FontSize, string> = { small: "Small", medium: "Default", large: "Large", xlarge: "Extra large" };
 
 /** A plain-language read of a writing speed, in tokens per second. */
 function speedVerdict(tokensPerSecond: number): string {
@@ -251,40 +137,20 @@ function speedVerdict(tokensPerSecond: number): string {
 	return "Very slow on this device. Try a smaller model.";
 }
 
-const ErrorCard = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem;
-  border-radius: ${tokens.borderRadius.xl};
-  background: ${tokens.colors.surfaceContainerHigh};
-  border: 1px solid ${tokens.colors.error};
-  color: ${tokens.colors.onSurface};
-  font-size: ${tokens.typography.fontSize.sm};
-`;
-
-const FONT_LABELS: Record<FontSize, string> = {
-	small: "Small text",
-	medium: "Default text",
-	large: "Large text",
-	xlarge: "Extra large text",
-};
-
-const FONT_NAMES: Record<FontSize, string> = {
-	small: "Small",
-	medium: "Default",
-	large: "Large",
-	xlarge: "XL",
-};
-
-type ToggleKey = "wifi_only" | "save_history" | "show_speed" | "air_gap" | "flash_attention" | "strip_thinking_history";
-
-/* ── Component ── */
+/** Follows the device's light or dark setting while Settings is open. */
+function useSystemPrefersLight(): boolean {
+	return useSyncExternalStore((listener) => {
+		const query = window.matchMedia("(prefers-color-scheme: light)");
+		query.addEventListener("change", listener);
+		return () => query.removeEventListener("change", listener);
+	}, systemPrefersLight);
+}
 
 export function SettingsPage() {
 	const prefs = usePrefs();
 	const phone = isMobile();
+	const wide = useWide();
+	const { section: asked } = useParams();
 	const mod = isMac() ? "⌘" : "Ctrl";
 	const navigate = useNavigate();
 	const {
@@ -483,457 +349,356 @@ export function SettingsPage() {
 			setBusy(null);
 		}
 	};
+	const prefersLight = useSystemPrefersLight();
+
+	const topics = SECTIONS.filter((s) => !("keyboardOnly" in s && phone));
+	const open: SectionId | null = topics.find((s) => s.id === asked)?.id ?? (wide ? "appearance" : null);
+	// An address that names no topic: show the list rather than a blank page.
+	if (asked && asked !== open) return <Navigate to="/settings" replace />;
 
 	if (!settings) {
 		return (
 			<AppLayout title="Settings">
-				<Page>
+				<PhonePage>
 					{settingsFailed ? (
-						<ErrorCard role="alert">
-							<span>Settings couldn't be loaded, so nothing can be changed right now.</span>
-							<ActionRow as="button" type="button" onClick={() => refreshSettings()} style={{ width: "auto" }}>
-								<RowLeft>
-									<Icon name="refresh" size={18} color={tokens.colors.primary} />
-									<RowTitle>Try again</RowTitle>
-								</RowLeft>
-							</ActionRow>
-						</ErrorCard>
+						<PressRow title="Settings couldn't be loaded" sub="Press to try again" onClick={() => refreshSettings()} />
 					) : (
-						<SectionHeading aria-busy="true">Loading settings…</SectionHeading>
+						<span role="status" aria-label="Loading settings" />
 					)}
-				</Page>
+				</PhonePage>
 			</AppLayout>
 		);
 	}
-
-	const fontSize = isFontSize(current("font_size")) ? (current("font_size") as FontSize) : "medium";
 
 	const engineBusy = reloading || testing;
 	const contextSize = current("context_size") ?? 0;
 	const maxReplyTokens = current("max_tokens") ?? 512;
 	const gpuLayers = current("gpu_layers") ?? 0;
-	const toggleRow = (key: ToggleKey, icon: string, title: string, sub: string, defaultOn = false) => {
-		const enabled = current(key) ?? defaultOn;
-		const affectsLoadedModel = key === "flash_attention";
-		return (
-			<ToggleRow>
-				<RowLeft>
-					<RowIcon>
-						<Icon name={icon} size={18} color={tokens.colors.primary} />
-					</RowIcon>
-					<RowText>
-						<RowTitle>{title}</RowTitle>
-						<RowSub id={`setting-${key}-help`}>{sub}</RowSub>
-					</RowText>
-				</RowLeft>
-				<Toggle
-					type="button"
-					$on={enabled}
-					disabled={key in pending || (affectsLoadedModel && engineBusy)}
-					onClick={() => {
-						if (affectsLoadedModel) {
-							void saveEngineSetting({ [key]: !enabled });
-						} else {
-							vibrate(5);
-							void save({ [key]: !enabled });
-						}
-					}}
-					role="switch"
-					aria-checked={enabled}
-					aria-describedby={`setting-${key}-help`}
-					aria-label={title}
+
+	const storedTheme = current("theme") ?? DEFAULT_THEME_ID;
+	const followsDevice = isSystemTheme(storedTheme);
+	const theme = getTheme(followsDevice ? (prefersLight ? SYSTEM_LIGHT_THEME_ID : SYSTEM_DARK_THEME_ID) : storedTheme);
+	const storedSize = current("font_size");
+	const size: FontSize = isFontSize(storedSize) ? storedSize : "medium";
+	const offline = current("air_gap") ?? false;
+
+	/** A switch for one stored setting. */
+	const flag = (key: "wifi_only" | "save_history" | "show_speed" | "air_gap" | "strip_thinking_history", title: string, sub?: string, unset = false) => (
+		<SwitchRow
+			title={title}
+			sub={sub}
+			on={current(key) ?? unset}
+			disabled={key in pending}
+			onChange={(on) => {
+				vibrate(5);
+				void save({ [key]: on });
+			}}
+		/>
+	);
+	/** A switch for a preference kept only on this device. */
+	const pref = (
+		key: { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs],
+		title: string,
+		sub?: string,
+	) => <SwitchRow title={title} sub={sub} on={prefs[key]} onChange={(on) => setPref(key, on)} />;
+
+	const views: Record<SectionId, () => React.ReactNode> = {
+		appearance: () => (
+			<>
+				<GroupTitle>Theme</GroupTitle>
+				<ThemePicker value={theme.id} onChange={(id) => save({ theme: id })} />
+				<div style={{ marginTop: "1rem" }}>
+					<SwitchRow
+						title="Match my device"
+						sub="Graphite when it is dark, Paper when it is light"
+						on={followsDevice}
+						onChange={(on) => save({ theme: on ? SYSTEM_THEME_ID : theme.id })}
+					/>
+				</div>
+				<GroupTitle>Text size</GroupTitle>
+				<TextSize
+					stops={SIZES.map((s) => SIZE_NAMES[s])}
+					at={SIZES.indexOf(size)}
+					onChange={(at) => save({ font_size: SIZES[at] })}
 				/>
-			</ToggleRow>
-		);
+			</>
+		),
+		chat: () => (
+			<Rows>
+				<PressRow
+					title="Who you talk to"
+					sub={characterLabel(activeCharacter)}
+					onClick={() => setPickerOpen(true)}
+					opens
+				/>
+				{flag("save_history", "Save chats", "On this device only")}
+				{pref("showStarters", "Suggestions", "Ideas on a new chat")}
+				{pref("friendsLearn", "Friends remember", "What you tell them, on this device")}
+				{pref("notifyReplies", "Tell me when it's ready", "A notification, without the reply")}
+				{pref("autoCopy", "Copy replies", "Straight to the clipboard")}
+				{/* Touch keyboards always add a line on Enter, so this is desktop only. */}
+				{!phone &&
+					pref(
+						"enterSends",
+						"Send with Enter",
+						prefs.enterSends ? "Shift+Enter adds a new line" : `${mod}+Enter sends, Enter adds a line`,
+					)}
+				{/* A phone screen is narrower than either width. */}
+				{!phone && (
+					<SwitchRow
+						title="Wide chat"
+						sub="Uses more of a large window"
+						on={prefs.chatWidth === "wide"}
+						onChange={(on) => setPref("chatWidth", on ? "wide" : "comfortable")}
+					/>
+				)}
+				{flag("show_speed", "Show speed", "Under each reply")}
+				{pref("showPrivacyNote", "Privacy note", "Under the message box")}
+			</Rows>
+		),
+		privacy: () => (
+			<>
+				<Rows>
+					{flag("air_gap", "Offline mode", "Blocks downloads, Gmail and GitHub")}
+					{phone && flag("wifi_only", "Download on WiFi only", "Never use mobile data for models")}
+				</Rows>
+				<Note>No account, no tracking. Your chats never leave this device.</Note>
+			</>
+		),
+		data: () => (
+			<Rows>
+				<PressRow
+					title={busy === "export" ? "Saving…" : "Save a backup"}
+					sub="Chats and characters, in one file"
+					onClick={handleExport}
+					disabled={busy !== null}
+				/>
+				<PressRow
+					title={busy === "import" ? "Opening…" : "Open a backup"}
+					sub="Adds to what is already here"
+					onClick={handleImport}
+					disabled={busy !== null}
+				/>
+				<PressRow
+					title={busy === "cloud" ? "Bringing them in…" : "Bring chats from ChatGPT or Claude"}
+					sub="From their export file (.json)"
+					onClick={() => cloudInput.current?.click()}
+					disabled={busy !== null}
+				/>
+				<PressRow title="Reset settings" sub="Your chats are kept" onClick={handleResetDefaults} />
+				<PressRow title="Delete all chats" sub="This cannot be undone" onClick={handleClearHistory} danger />
+			</Rows>
+		),
+		shortcuts: () => (
+			<Rows>
+				{(
+					[
+						["Go anywhere", mod, "K"],
+						["New chat", mod, "N"],
+						["Search chats", mod, "Shift", "F"],
+						["Find in this chat", mod, "F"],
+						["Hide the sidebar", mod, "B"],
+						["Settings", mod, ","],
+						["Commands, in the message box", "/"],
+						["Earlier messages", "↑"],
+						["Stop a reply", "Esc"],
+					] as const
+				).map(([title, ...keys]) => (
+					<Row key={title} title={title}>
+						{keys.map((key) => (
+							<kbd key={key}>{key}</kbd>
+						))}
+					</Row>
+				))}
+			</Rows>
+		),
+		advanced: () => (
+			<Rows>
+				<PressRow
+					title={testing ? "Measuring…" : reloading ? "Reloading the model…" : "Run a speed test"}
+					sub={
+						benchmark
+							? `${benchmark.tokens_per_second.toFixed(1)} tokens a second. ${speedVerdict(benchmark.tokens_per_second)}`
+							: activeModel
+								? "Takes about 15 seconds"
+								: "Needs a model in use"
+					}
+					onClick={handleSpeedTest}
+					disabled={!activeModelId || engineBusy}
+				/>
+				<Row
+					title="Chat memory"
+					sub={
+						activeModelInfo
+							? `Now ${activeModelInfo.context_length.toLocaleString()} tokens. More uses more RAM`
+							: "More uses more RAM"
+					}
+				>
+					<Field
+						aria-label="Chat memory"
+						value={contextSize}
+						disabled={engineBusy}
+						onChange={(e) => void saveEngineSetting({ context_size: Number(e.target.value) })}
+					>
+						{!CONTEXT_CHOICES.includes(contextSize) && (
+							<option value={contextSize}>{contextSize.toLocaleString()} tokens</option>
+						)}
+						{CONTEXT_CHOICES.map((value) => (
+							<option key={value} value={value}>
+								{value ? `${value.toLocaleString()} tokens` : "Auto"}
+							</option>
+						))}
+					</Field>
+				</Row>
+				<Row title="Longest reply" sub="Characters can set their own">
+					<Field
+						aria-label="Longest reply"
+						value={maxReplyTokens}
+						disabled={"max_tokens" in pending}
+						onChange={(e) => void save({ max_tokens: Number(e.target.value) })}
+					>
+						{!REPLY_CHOICES.includes(maxReplyTokens) && (
+							<option value={maxReplyTokens}>{maxReplyTokens.toLocaleString()} tokens</option>
+						)}
+						{REPLY_CHOICES.map((value) => (
+							<option key={value} value={value}>
+								{value.toLocaleString()} tokens
+							</option>
+						))}
+					</Field>
+				</Row>
+				<Row title="Memory precision" sub="Lower saves RAM. Also called KV cache">
+					<Field
+						aria-label="Memory precision"
+						value={current("kv_cache_quant") ?? "q8_0"}
+						disabled={engineBusy}
+						onChange={(e) => void saveEngineSetting({ kv_cache_quant: e.target.value as KvCacheQuant })}
+					>
+						<option value="q8_0">Balanced (Q8_0)</option>
+						<option value="f16">Full (F16)</option>
+						<option value="q4_0">Compact (Q4_0)</option>
+					</Field>
+				</Row>
+				<Row title="Graphics card layers" sub="0 uses the processor only">
+					<Field
+						as="input"
+						type="number"
+						style={{ width: "5rem" }}
+						aria-label="Graphics card layers"
+						min={0}
+						max={99}
+						step={1}
+						value={gpuDraft ?? gpuLayers}
+						disabled={engineBusy}
+						onChange={(e) => setGpuDraft(e.currentTarget.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") e.currentTarget.blur();
+						}}
+						onBlur={() => {
+							setGpuDraft(null);
+							if (!gpuDraft) return;
+							const value = Math.min(99, Math.max(0, Math.round(Number(gpuDraft))));
+							if (value !== gpuLayers) void saveEngineSetting({ gpu_layers: value });
+						}}
+					/>
+				</Row>
+				<Row title="Processor threads" sub={autoThreads ? `Auto uses ${autoThreads}` : undefined}>
+					<Field
+						aria-label="Processor threads"
+						value={current("threads") ?? 0}
+						disabled={engineBusy}
+						onChange={(e) => void saveEngineSetting({ threads: Number(e.target.value) })}
+					>
+						{THREAD_CHOICES.map((value) => (
+							<option key={value} value={value}>
+								{value || "Auto"}
+							</option>
+						))}
+					</Field>
+				</Row>
+				<SwitchRow
+					title="Flash attention"
+					sub="Faster, and uses less memory"
+					on={current("flash_attention") ?? true}
+					disabled={"flash_attention" in pending || engineBusy}
+					onChange={(on) => void saveEngineSetting({ flash_attention: on })}
+				/>
+				{flag("strip_thinking_history", "Forget its thinking", "Leaves past reasoning out of new questions", true)}
+			</Rows>
+		),
+		about: () => <AboutSection />,
 	};
 
-	type BoolPref = { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs];
-	const prefRow = (key: BoolPref, icon: string, title: string, sub: string) => (
-		<ToggleRow>
-			<RowLeft>
-				<RowIcon>
-					<Icon name={icon} size={18} color={tokens.colors.primary} />
-				</RowIcon>
-				<RowText>
-					<RowTitle>{title}</RowTitle>
-					<RowSub>{sub}</RowSub>
-				</RowText>
-			</RowLeft>
-			<Toggle
-				type="button"
-				$on={prefs[key]}
-				onClick={() => setPref(key, !prefs[key])}
-				role="switch"
-				aria-checked={prefs[key]}
-				aria-label={title}
+	/** What the phone's list says beside a topic, when there is something to say. */
+	const summary: Partial<Record<SectionId, string>> = {
+		appearance: followsDevice ? "Matches device" : theme.name,
+		chat: characterLabel(activeCharacter),
+		privacy: offline ? "Offline mode" : undefined,
+	};
+
+	const label = topics.find((s) => s.id === open)?.label ?? "Settings";
+	const outside = (
+		<>
+			<input
+				hidden
+				ref={cloudInput}
+				type="file"
+				accept=".json,application/json"
+				onChange={(event) => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = "";
+					if (file) void handleCloudImport(file);
+				}}
 			/>
-		</ToggleRow>
+			<CharacterPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
+		</>
 	);
 
-	const infoRow = (icon: string, title: string, sub: string) => (
-		<ToggleRow>
-			<RowLeft>
-				<RowIcon>
-					<Icon name={icon} size={18} color={tokens.colors.primary} />
-				</RowIcon>
-				<RowText>
-					<RowTitle>{title}</RowTitle>
-					<RowSub>{sub}</RowSub>
-				</RowText>
-			</RowLeft>
-		</ToggleRow>
-	);
-
-	const actionRow = (
-		icon: string,
-		title: string,
-		sub: string,
-		onClick: () => void,
-		opts: { danger?: boolean; disabled?: boolean; chevron?: boolean } = {},
-	) => (
-		<ActionRow as="button" type="button" onClick={onClick} disabled={opts.disabled}>
-			<RowLeft>
-				<RowIcon>
-					<Icon name={icon} size={18} color={opts.danger ? tokens.colors.error : tokens.colors.primary} />
-				</RowIcon>
-				<RowText>
-					<RowTitle style={opts.danger ? { color: tokens.colors.error } : undefined}>{title}</RowTitle>
-					<RowSub>{sub}</RowSub>
-				</RowText>
-			</RowLeft>
-			{opts.chevron && <Icon name="chevron_right" size={20} color={tokens.colors.onSurfaceVariant} />}
-		</ActionRow>
-	);
+	if (!wide) {
+		return (
+			<AppLayout title={label} back={open ? "/settings" : undefined}>
+				<PhonePage>
+					{open ? (
+						views[open]()
+					) : (
+						<Rows>
+							{topics.map((topic) => (
+								<TopicRow key={topic.id} type="button" onClick={() => navigate(`/settings/${topic.id}`)}>
+									{topic.label}
+									<span>{summary[topic.id]}</span>
+									<Icon name="chevron_right" size={20} />
+								</TopicRow>
+							))}
+						</Rows>
+					)}
+				</PhonePage>
+				{outside}
+			</AppLayout>
+		);
+	}
 
 	return (
 		<AppLayout title="Settings">
-			<Page>
-				<SectionHeading><Icon name="palette" size={18} color={tokens.colors.primary} />Appearance</SectionHeading>
-				<AppearancePanel>
-					<ThemePicker value={current("theme") ?? DEFAULT_THEME_ID} onChange={(theme) => save({ theme })} />
-					<SizeLabel>Text size</SizeLabel>
-					<Segments role="radiogroup" aria-label="Text size">
-						{(Object.keys(FONT_SCALES) as FontSize[]).map((size) => (
-							<Segment
-								key={size}
-								type="button"
-								role="radio"
-								aria-checked={fontSize === size}
-								aria-label={FONT_LABELS[size]}
-								$active={fontSize === size}
-								$scale={FONT_SCALES[size]}
-								onClick={() => save({ font_size: size })}
-							>
-								<span aria-hidden="true">Aa</span>
-								<span>{FONT_NAMES[size]}</span>
-							</Segment>
-						))}
-					</Segments>
-				</AppearancePanel>
-
-				<SectionHeading>
-					<Icon name="memory" size={18} color={tokens.colors.primary} />
-					Inference Engine &amp; Memory
-				</SectionHeading>
-				<Section>
-					<EngineRow>
-						<RowText>
-							<RowTitle as="label" htmlFor="context-window">Context Window</RowTitle>
-							<RowSub id="context-window-help">
-								Larger windows use more RAM.
-								{activeModelInfo ? ` Current model uses ${activeModelInfo.context_length.toLocaleString()} tokens.` : ""}
-							</RowSub>
-						</RowText>
-						<EngineControl
-							id="context-window"
-							aria-describedby="context-window-help"
-							value={contextSize}
-							disabled={engineBusy}
-							onChange={(event) => void saveEngineSetting({ context_size: Number(event.target.value) })}
-						>
-							{!CONTEXT_CHOICES.includes(contextSize) && <option value={contextSize}>{contextSize.toLocaleString()} tokens</option>}
-							{CONTEXT_CHOICES.map((value) => (
-								<option key={value} value={value}>{value ? `${value.toLocaleString()} tokens` : "Auto"}</option>
-							))}
-						</EngineControl>
-					</EngineRow>
-					<EngineRow>
-						<RowText>
-							<RowTitle as="label" htmlFor="max-reply-tokens">Max Reply Length</RowTitle>
-							<RowSub id="max-reply-tokens-help">
-								Longest reply the assistant may write. A character that asks for more keeps its own; on a computer at least 2,048. Bounded by the room left in the context window.
-							</RowSub>
-						</RowText>
-						<EngineControl
-							id="max-reply-tokens"
-							aria-describedby="max-reply-tokens-help"
-							value={maxReplyTokens}
-							disabled={"max_tokens" in pending}
-							onChange={(event) => void save({ max_tokens: Number(event.target.value) })}
-						>
-							{!REPLY_CHOICES.includes(maxReplyTokens) && <option value={maxReplyTokens}>{maxReplyTokens.toLocaleString()} tokens</option>}
-							{REPLY_CHOICES.map((value) => (
-								<option key={value} value={value}>{value.toLocaleString()} tokens</option>
-							))}
-						</EngineControl>
-					</EngineRow>
-					<EngineRow>
-						<RowText>
-							<RowTitle as="label" htmlFor="kv-cache">KV Cache Quantization</RowTitle>
-							<RowSub id="kv-cache-help">Choose how much memory the conversation cache uses.</RowSub>
-						</RowText>
-						<EngineControl
-							id="kv-cache"
-							aria-describedby="kv-cache-help"
-							value={current("kv_cache_quant") ?? "q8_0"}
-							disabled={engineBusy}
-							onChange={(event) => void saveEngineSetting({ kv_cache_quant: event.target.value as KvCacheQuant })}
-						>
-							<option value="q8_0">Q8_0 Balanced (−47% RAM)</option>
-							<option value="f16">F16 Full Precision</option>
-							<option value="q4_0">Q4_0 Ultra-Compact</option>
-						</EngineControl>
-					</EngineRow>
-					{toggleRow("flash_attention", "bolt", "Flash Attention", "Speeds up attention and reduces memory use where supported.", true)}
-					<EngineRow>
-						<RowText>
-							<RowTitle as="label" htmlFor="gpu-layers">GPU Offload Layers</RowTitle>
-							<RowSub id="gpu-layers-help">
-								0 runs on the CPU. Neurix retries on the CPU if GPU loading fails. Applies when you leave the field.
-							</RowSub>
-						</RowText>
-						<LayerInput
-							as="input"
-							id="gpu-layers"
-							aria-describedby="gpu-layers-help"
-							type="number"
-							min={0}
-							max={99}
-							step={1}
-							value={gpuDraft ?? gpuLayers}
-							disabled={engineBusy}
-							onChange={(event) => setGpuDraft(event.currentTarget.value)}
-							onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-							onBlur={() => {
-								setGpuDraft(null);
-								if (!gpuDraft) return;
-								const value = Math.min(99, Math.max(0, Math.round(Number(gpuDraft))));
-								if (value !== gpuLayers) void saveEngineSetting({ gpu_layers: value });
-							}}
-						/>
-					</EngineRow>
-					<EngineRow>
-						<RowText>
-							<RowTitle as="label" htmlFor="inference-threads">Inference Threads</RowTitle>
-							<RowSub id="inference-threads-help">
-								{autoThreads ? `Auto uses ${autoThreads} fast cores on this device.` : "Auto uses this device's fast cores."}
-							</RowSub>
-						</RowText>
-						<EngineControl
-							id="inference-threads"
-							aria-describedby="inference-threads-help"
-							value={current("threads") ?? 0}
-							disabled={engineBusy}
-							onChange={(event) => void saveEngineSetting({ threads: Number(event.target.value) })}
-						>
-							{THREAD_CHOICES.map((value) => <option key={value} value={value}>{value || "Auto"}</option>)}
-						</EngineControl>
-					</EngineRow>
-					{toggleRow(
-						"strip_thinking_history",
-						"psychology",
-						"Strip <think> scratchpad from prompt history",
-						"Keep reasoning visible in chat while leaving it out of future prompts.",
-						true,
-					)}
-
-					{actionRow(
-						"speed",
-						testing ? "Measuring…" : reloading ? "Reloading model…" : "Run a speed test",
-						activeModel
-							? `Measures ${activeModel} on this device (about 15 seconds)`
-							: "Load a model first, then measure it here",
-						handleSpeedTest,
-						{ disabled: !activeModelId || testing || reloading },
-					)}
-					{benchmark && (
-						<Result role="status">
-							<strong>{benchmark.tokens_per_second.toFixed(1)}</strong> tokens per second writing ·{" "}
-							<strong>{benchmark.prompt_tokens_per_second.toFixed(0)}</strong> reading ·{" "}
-							{benchmark.threads} threads
-							<br />
-							{speedVerdict(benchmark.tokens_per_second)}
-						</Result>
-					)}
-				</Section>
-
-				<SectionHeading>
-					<Icon name="shield" size={18} color={tokens.colors.primary} />
-					Privacy &amp; Air-Gap Lock
-				</SectionHeading>
-				<PrivacyPanel>
-					{toggleRow(
-						"air_gap",
-						"cloud_off",
-						"Air-Gap Mode",
-						"Blocks Hugging Face model downloads and Hub inspection, Gmail IMAP, and GitHub fetches at the Rust backend boundary.",
-					)}
-					{infoRow("cloud_off", "Runs on this device", "Models answer locally. Prompts and replies never leave it")}
-					{infoRow("verified_user", "Telemetry", "No analytics, tracking, or account")}
-				</PrivacyPanel>
-
-				<SectionHeading>Chat &amp; Companions</SectionHeading>
-				<Section>
-					<ActionRow as="button" type="button" onClick={() => setPickerOpen(true)}>
-						<RowLeft>
-							<RowIcon>
-								<Icon
-									name={activeCharacter?.icon ?? "smart_toy"}
-									size={18}
-									color={accentOf(activeCharacter)}
-								/>
-							</RowIcon>
-							<RowText>
-								<RowTitle>Default character</RowTitle>
-								<RowSub>
-									{activeCharacter
-										? `${activeCharacter.name}: ${activeCharacter.description || "Custom"}`
-										: "Choose a personality"}
-								</RowSub>
-							</RowText>
-						</RowLeft>
-						<Icon name="chevron_right" size={20} color={tokens.colors.onSurfaceVariant} />
-					</ActionRow>
-					{toggleRow("save_history", "history", "Save chat history", "Keep conversations on this device")}
-					{toggleRow("show_speed", "speed", "Show token speed", "Display generation speed under replies")}
-					{/* Touch keyboards always add a line on Enter, so this is desktop only. */}
-					{!phone &&
-						prefRow(
-							"enterSends",
-							"keyboard_return",
-							"Send with Enter",
-							prefs.enterSends ? "Shift+Enter adds a new line" : "Cmd/Ctrl+Enter sends, Enter adds a line",
-						)}
-					{prefRow("showStarters", "emoji_objects", "Suggested prompts", "Show prompt ideas on a new chat")}
-					{prefRow("autoCopy", "content_copy", "Copy replies automatically", "Put each finished reply on the clipboard")}
-					{prefRow("friendsLearn", "diversity_3", "Friends learn from chats", "They keep facts you tell them, on this device")}
-					{prefRow("notifyReplies", "notifications", "Tell me when a reply is ready", "A notification if Neurix is in the background. It never shows the reply")}
-					{prefRow(
-						"showPrivacyNote",
-						"enhanced_encryption",
-						"Privacy reminder",
-						"Show the on-device note under the message box",
-					)}
-					{/* A phone screen is narrower than either width. */}
-					{!phone && (
-					<ToggleRow>
-						<RowLeft>
-							<RowIcon>
-								<Icon name="format_size" size={18} color={tokens.colors.primary} />
-							</RowIcon>
-							<RowText>
-								<RowTitle>Chat width</RowTitle>
-								<RowSub>How wide the conversation reads on large windows</RowSub>
-							</RowText>
-						</RowLeft>
-						<Toggle
+			<Panes>
+				<Topics aria-label="Settings">
+					{topics.map((topic) => (
+						<Topic
+							key={topic.id}
 							type="button"
-							$on={prefs.chatWidth === "wide"}
-							onClick={() => setPref("chatWidth", prefs.chatWidth === "wide" ? "comfortable" : "wide")}
-							role="switch"
-							aria-checked={prefs.chatWidth === "wide"}
-							aria-label="Wide chat"
-						/>
-					</ToggleRow>
-					)}
-				</Section>
-
-				{!phone && (
-					<>
-						<SectionHeading>Keyboard</SectionHeading>
-						<Section>
-							{infoRow("command", "Command palette", `${mod} K: go anywhere, open a chat, change model or theme`)}
-							{infoRow("add", "New chat", `${mod} N`)}
-							{infoRow("search", "Find in this chat", `${mod} F, and ${mod} Shift F to search all chats`)}
-							{infoRow("keyboard_return", "In the message box", "/ for commands, ↑ for earlier messages, Esc to stop a reply")}
-						</Section>
-					</>
-				)}
-
-				<SectionHeading>Connectors</SectionHeading>
-				<Section>
-					{actionRow(
-						"data_object",
-						"Connectors",
-						phone ? "Documents, Gmail and GitHub" : "Local folders, Gmail and GitHub",
-						() => navigate("/connectors"),
-						{ chevron: true },
-					)}
-				</Section>
-
-				<SectionHeading>Downloads</SectionHeading>
-				<Section>
-					{toggleRow(
-						"wifi_only",
-						"wifi",
-						"WiFi-only downloads",
-						isMobile() ? "Never use mobile data for models" : "Applies on phones and tablets",
-					)}
-				</Section>
-
-				<SectionHeading><Icon name="upload" size={18} color={tokens.colors.primary} />Data, Backup &amp; Cloud Migration</SectionHeading>
-				<Section>
-					{actionRow(
-						"upload",
-						busy === "export" ? "Saving backup…" : "Export backup",
-						"Save chats and custom characters to a file",
-						handleExport,
-						{ disabled: busy !== null },
-					)}
-					{actionRow(
-						"download",
-						busy === "import" ? "Importing…" : "Import backup",
-						"Merge a backup file into this device",
-						handleImport,
-						{ disabled: busy !== null },
-					)}
-					<input
-						hidden
-						ref={cloudInput}
-						type="file"
-						accept=".json,application/json"
-						onChange={(event) => {
-							const file = event.currentTarget.files?.[0];
-							event.currentTarget.value = "";
-							if (file) void handleCloudImport(file);
-						}}
-					/>
-					{actionRow(
-						"download",
-						busy === "cloud" ? "Importing conversations…" : "Import ChatGPT / Claude (.json)",
-						"Copy text turns from a conversations export into local chat history.",
-						() => cloudInput.current?.click(),
-						{ disabled: busy !== null },
-					)}
-
-					{actionRow("delete_sweep", "Clear chat history", "Delete all saved conversations", handleClearHistory, {
-						danger: true,
-					})}
-					{actionRow("restart_alt", "Reset to defaults", "Restore all settings", handleResetDefaults)}
-				</Section>
-
-				<SectionHeading>About</SectionHeading>
-				<Section>
-					{actionRow(
-						"info",
-						"About Neurix",
-						`Version ${import.meta.env.VITE_APP_VERSION ?? "dev"} · source and privacy policy`,
-						() => navigate("/about"),
-						{ chevron: true },
-					)}
-				</Section>
-			</Page>
-			<CharacterPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
+							$active={topic.id === open}
+							aria-current={topic.id === open ? "page" : undefined}
+							onClick={() => navigate(`/settings/${topic.id}`, { replace: true })}
+						>
+							{topic.label}
+						</Topic>
+					))}
+				</Topics>
+				<section aria-label={label}>
+					<Heading>{label}</Heading>
+					{open && views[open]()}
+				</section>
+			</Panes>
+			{outside}
 		</AppLayout>
 	);
 }

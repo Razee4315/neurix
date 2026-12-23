@@ -233,6 +233,8 @@ export function estimateTokens(texts: string[]): number {
 export function MemoryRing({ used, total }: { used: number; total: number }) {
 	if (total <= 0 || used <= 0) return null;
 	const share = Math.min(used / total, 1);
+	// Half full is the first moment it is worth anyone's attention.
+	if (share < 0.5) return null;
 	const color =
 		share >= 0.9 ? tokens.colors.error : share >= 0.7 ? tokens.colors.secondary : tokens.colors.onSurfaceVariant;
 	const percent = Math.round(share * 100);

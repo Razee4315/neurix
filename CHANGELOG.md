@@ -3,6 +3,30 @@
 All notable changes to Neurix. Finding IDs (F-, M-, D-, C-, O-) refer to
 [AUDIT_PROGRESS.md](AUDIT_PROGRESS.md).
 
+## v1.3.0
+
+A calmer, plainer interface: fewer words, fewer boxes, no jargon on the way in.
+
+### Interface
+- The logo shows the moment the window opens, instead of an empty window until the app has loaded
+- First run is two short steps: one sentence and a button, then one model to download, chosen for the device
+- The download page shows one number, one bar and the time left; file details are folded away
+- New sidebar: New chat, Search, Models and Connectors above the chats, with the model in use at the foot. Phones have four tabs instead of five
+- Models and Model Store are one place with two tabs. An installed model is one row; speed test, stop and delete are in its menu
+- Chats: pin, rename, folders, export and delete move into one menu per chat
+- Settings open one topic at a time: a menu beside it on a computer, a list on a phone
+- Themes are chosen from live previews, each a small window of the app drawn in that theme; text size is a slider
+- Connectors are one plain list; the character editor asks for less and shows counts only near the limit
+- With no model installed, a new chat offers one instead of prompts it could not answer
+- Plain words: "Offline mode" for Air-Gap, "Neurix" for the default character; precision codes appear only in details
+- The memory counter in the message box appears once the chat is half full
+
+### Fixes
+- The mountain paintings, which stayed dark in the light theme, are gone
+
+### Dependencies
+- Security updates for serde_json, and for Vite on the website
+
 ## v1.2.0
 
 Graphite is back, replies can run much longer, and a round of fixes found

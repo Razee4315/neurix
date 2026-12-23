@@ -668,6 +668,7 @@ const GhostBtn = styled.button`
   color: ${tokens.colors.onSurface};
   font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.medium};
+  text-decoration: none;
   cursor: pointer;
 
   &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
@@ -1073,15 +1074,15 @@ export function FriendEditPage() {
 								if (file) void handleImportCard(file);
 							}} />
 						<GhostBtn type="button" disabled={saving} onClick={() => cardInput.current?.click()}>
-							Import Card (.png / .json)
+							Import
 						</GhostBtn>
 						{name ? (
 							<GhostBtn as="a" download="friend-card.json"
 								href={`data:application/json;charset=utf-8,${encodeURIComponent(serializeTavernCard(characterFromDraft("")))}`}>
-								Export Card
+								Export
 							</GhostBtn>
 						) : (
-							<GhostBtn type="button" disabled>Export Card</GhostBtn>
+							<GhostBtn type="button" disabled>Export</GhostBtn>
 						)}
 					</CardActions>
 				</Aside>

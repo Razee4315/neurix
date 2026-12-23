@@ -65,8 +65,8 @@ export const initialDownloads: DownloadsState = { entries: {}, seq: 0 };
 
 export const MESSAGES = {
 	offline: "You're offline. Connect to the internet, then try again.",
-	onMobileData: "You're on mobile data, and WiFi-only downloads is on.",
-	wifiUnknown: "Couldn't confirm this is a WiFi connection, and WiFi-only downloads is on.",
+	onMobileData: "You're on mobile data.",
+	wifiUnknown: "This may be mobile data.",
 	noSettings: "Could not read your download settings. Please try again.",
 	noSpace: "Not enough storage space. Free up space and try again.",
 	wifiLost: "Paused: WiFi connection lost. It will resume when WiFi is back.",

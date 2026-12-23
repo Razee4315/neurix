@@ -8,6 +8,7 @@ import { historyService } from "@/services";
 import { CHAT_OPENED, CHAT_SAVE_FAILED, CHAT_STARTED, HISTORY_CHANGED } from "@/services/historyService";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
+import { overallProgress } from "@/utils/downloadProgress";
 import { togglePin, usePins } from "@/utils/pins";
 import { isMac } from "@/utils/platform";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -15,22 +16,16 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import styled, { keyframes } from "styled-components";
+import { CONNECTORS, MODELS, SETTINGS, isIn } from "./navSections";
 import { type RecentEntry, addPending, dropPending, mergeSaved } from "./recents";
 
 /** Quiet time after a save before the list is read again. */
 const HISTORY_RELOAD_MS = 400;
 
 /**
- * The desktop sidebar: brand, new chat, the main sections, recent chats and
- * a status line at the foot. Wide windows only; phones keep `BottomNav`.
+ * The desktop sidebar. Chats come first, because that is what the app is for:
+ * start one, find one, open a recent one. The model in use sits at the foot. Wide windows only; phones keep `BottomNav`.
  */
-
-const SECTIONS = [
-	{ icon: "chat_bubble", label: "Chats", path: "/chat", owns: ["/character", "/friend"] },
-	{ icon: "deployed_code", label: "Models", path: "/models", owns: [] },
-	{ icon: "storefront", label: "Model Store", path: "/store", owns: ["/downloading"] },
-	{ icon: "plug", label: "Connectors", path: "/connectors", owns: [] },
-] as const;
 
 const RECENT_LIMIT = 30;
 
@@ -41,13 +36,13 @@ const Aside = styled.aside`
   @media (min-width: ${tokens.breakpoints.wide}) {
     display: flex;
     flex-direction: column;
-    width: 256px;
+    width: 264px;
     min-height: 0;
     /* The navigation plane: recessed below the reading plane, set off by a
        single hairline rather than a shadow. */
     background: ${tokens.colors.surfaceContainerLow};
     border-right: 1px solid ${tokens.colors.outlineVariant};
-    padding: 0.5rem 0.5rem 0.5rem;
+    padding: 0.5rem 0.75rem 0.75rem;
   }
 `;
 
@@ -56,11 +51,10 @@ const Brand = styled.div`
   align-items: center;
   gap: 0.5rem;
   height: 40px;
-  padding: 0 0.25rem 0 0.625rem;
+  padding: 0;
   /* Clear of macOS's traffic lights (see TitleBar.tsx). */
   padding-left: calc(0.625rem + var(--window-inset-left, 0px));
-  margin-bottom: 0.5rem;
-  color: ${tokens.colors.primary};
+  margin-bottom: 0.75rem;
 `;
 
 const Wordmark = styled.span`
@@ -76,26 +70,24 @@ const Row = styled.button<{ $active?: boolean }>`
   align-items: center;
   gap: 0.625rem;
   width: 100%;
-  height: 34px;
+  flex-shrink: 0;
+  height: 36px;
   padding: 0 0.625rem;
   border: none;
   border-radius: ${tokens.borderRadius.lg};
-  background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHighest : "transparent")};
-  color: ${({ $active }) => ($active ? tokens.colors.onSurface : alpha(tokens.colors.onSurface, "d9"))};
+  background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHigh : "transparent")};
+  color: ${({ $active }) => ($active ? tokens.colors.onSurface : tokens.colors.onSurfaceVariant)};
   font-family: ${tokens.typography.fontFamily.label};
   font-size: ${tokens.typography.fontSize.base};
-  font-weight: ${tokens.typography.fontWeight.regular};
+  font-weight: ${tokens.typography.fontWeight.medium};
   text-align: left;
   cursor: pointer;
   transition: background ${tokens.transitions.fast}, color ${tokens.transitions.fast};
 
   &:hover {
-    background: ${({ $active }) =>
-			$active ? tokens.colors.surfaceContainerHighest : tokens.colors.surfaceContainerHigh};
+    background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHigh : tokens.colors.surfaceContainer)};
     color: ${tokens.colors.onSurface};
   }
-
-  &:active { transform: scale(0.985); }
 
   > span {
     flex: 1;
@@ -114,15 +106,15 @@ const Progress = styled.small`
   color: ${tokens.colors.primary};
 `;
 
-/* New chat is an ordinary row with an outline glyph: no filled accent disc. */
-const NewChatIcon = styled.span`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: ${tokens.colors.primary};
+/* The one thing done most often: a button, not another row in the list. */
+const NewChat = styled(Row)`
+  height: 40px;
+  margin-bottom: 0.375rem;
+  border: 1px solid ${tokens.colors.outlineVariant};
+  color: ${tokens.colors.onSurface};
+  font-weight: ${tokens.typography.fontWeight.semibold};
 
-  /* Row stretches its label span; the icon is a span too and must not grow. */
-  && { flex: none; }
+  &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
 `;
 
 const Shortcut = styled.kbd`
@@ -140,12 +132,15 @@ const Shortcut = styled.kbd`
 const Group = styled.nav`
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 `;
 
 const SectionLabel = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-shrink: 0;
-  padding: 1.125rem 0.625rem 0.375rem;
+  padding: 1.5rem 0 0.375rem 0.625rem;
   font-size: ${tokens.typography.fontSize.xs};
   font-weight: ${tokens.typography.fontWeight.medium};
   color: ${tokens.colors.onSurfaceVariant};
@@ -158,8 +153,8 @@ const Recents = styled.div`
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin: 0 -0.25rem;
-  padding: 0 0.25rem;
+  margin: 0 -0.5rem;
+  padding: 0 0.5rem;
 
   /* Touch screens scroll without a bar; a mouse needs to see where it is. */
   @media (pointer: coarse) {
@@ -169,15 +164,15 @@ const Recents = styled.div`
 `;
 
 const RecentRow = styled(Row)`
-  height: 32px;
-  font-size: ${tokens.typography.fontSize.sm};
-  color: ${({ $active }) => ($active ? tokens.colors.onSurface : alpha(tokens.colors.onSurface, "bf"))};
+  height: 34px;
+  font-weight: ${tokens.typography.fontWeight.regular};
+  color: ${({ $active }) => ($active ? tokens.colors.onSurface : alpha(tokens.colors.onSurface, "c8"))};
 `;
 
 const MoreBtn = styled.button`
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 5px;
+  right: 5px;
   width: 24px;
   height: 24px;
   display: inline-flex;
@@ -234,11 +229,9 @@ const Empty = styled.div`
   color: ${tokens.colors.onSurfaceVariant};
 `;
 
-/* ── The Local Engine pill, at the foot of the sidebar ──
+/* ── The model in use, at the foot of the sidebar ──
 
-   What the app is running on: the model in memory, its KV cache precision
-   and whether Air-Gap is on. A click opens the engine popover; the gear
-   beside it goes straight to Settings. */
+   A click opens its menu; the gear beside it goes straight to Settings. */
 
 const FootWrap = styled.div`
   position: relative;
@@ -246,7 +239,7 @@ const FootWrap = styled.div`
   align-items: stretch;
   gap: 0.25rem;
   margin-top: 0.5rem;
-  padding-top: 0.5rem;
+  padding-top: 0.75rem;
   border-top: 1px solid ${tokens.colors.outlineVariant};
 `;
 
@@ -257,17 +250,19 @@ const EnginePill = styled.button<{ $open: boolean }>`
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4375rem 0.625rem;
-  border: 1px solid ${({ $open }) => ($open ? tokens.colors.outline : tokens.colors.outlineVariant)};
+  min-height: 44px;
+  padding: 0 0.625rem;
+  border: none;
   border-radius: ${tokens.borderRadius.lg};
-  background: ${({ $open }) => ($open ? tokens.colors.surfaceContainerHigh : tokens.colors.surfaceContainer)};
+  background: ${({ $open }) => ($open ? tokens.colors.surfaceContainerHigh : "transparent")};
   color: ${tokens.colors.onSurface};
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  transition: background ${tokens.transitions.fast}, border-color ${tokens.transitions.fast};
+  transition: background ${tokens.transitions.fast};
 
-  &:hover { background: ${tokens.colors.surfaceContainerHigh}; border-color: ${tokens.colors.outline}; }
+  &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
+  > svg { flex-shrink: 0; color: ${tokens.colors.onSurfaceVariant}; }
 `;
 
 const pulse = keyframes`
@@ -360,16 +355,16 @@ const Badge = styled.span<{ $tone?: "primary" | "secondary" }>`
   flex-shrink: 0;
 `;
 
-const GearBtn = styled.button`
+const GearBtn = styled.button<{ $active: boolean }>`
   flex-shrink: 0;
-  width: 40px;
+  width: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid ${tokens.colors.outlineVariant};
+  border: none;
   border-radius: ${tokens.borderRadius.lg};
-  background: ${tokens.colors.surfaceContainer};
-  color: ${tokens.colors.onSurfaceVariant};
+  background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHigh : "transparent")};
+  color: ${({ $active }) => ($active ? tokens.colors.onSurface : tokens.colors.onSurfaceVariant)};
   cursor: pointer;
   transition: background ${tokens.transitions.fast}, color ${tokens.transitions.fast};
 
@@ -685,17 +680,12 @@ export function Sidebar() {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const { showToast } = useToast();
-	const { modelStatus, activeModel, activeModelInfo, settings, updateSettings, unloadModel } =
+	const { modelStatus, activeModel, settings, updateSettings, unloadModel } =
 		useAppContext();
 	const { downloads } = useDownloads();
 	const pins = usePins();
 	const isCollapsed = useSidebarCollapsed();
-	const running = Object.values(downloads).filter(
-		(d) => d.status === "downloading" || d.status === "verifying",
-	);
-	const total = running.reduce((sum, d) => sum + d.totalBytes, 0);
-	const done = running.reduce((sum, d) => sum + d.downloadedBytes, 0);
-	const percent = total > 0 ? Math.floor((done / total) * 100) : 0;
+	const downloading = overallProgress(downloads);
 	const [recents, setRecents] = useState<RecentEntry[] | null>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const footRef = useRef<HTMLDivElement>(null);
@@ -797,24 +787,23 @@ export function Sidebar() {
 	};
 
 	const engineState = modelStatus.kind;
-	const quant = activeModelInfo?.kv_cache_quant?.toUpperCase();
 	const airGap = settings?.air_gap === true;
 	const engineName =
 		modelStatus.kind === "ready"
 			? (activeModel ?? "Model ready")
 			: modelStatus.kind === "loading"
-				? "Warming up..."
-				: "No model loaded";
+				? "Getting ready…"
+				: "No model in use";
 	const engineDetail =
-		modelStatus.kind === "ready" ? "Ready · local" : modelStatus.kind === "loading" ? modelStatus.id : "Idle";
+		modelStatus.kind === "ready" ? "On this device" : modelStatus.kind === "loading" ? "You can type already" : "Pick one to start";
 
 	const toggleAirGap = async () => {
 		setMenuOpen(false);
 		try {
 			const stored = await updateSettings({ air_gap: !airGap });
-			showToast(stored.air_gap ? "Air-Gap on: nothing leaves this device" : "Air-Gap off", "info");
+			showToast(stored.air_gap ? "Offline mode on" : "Offline mode off", "info");
 		} catch {
-			showToast("Couldn't change Air-Gap mode", "error");
+			showToast("Couldn't change offline mode", "error");
 		}
 	};
 
@@ -846,11 +835,6 @@ export function Sidebar() {
 		/>
 	);
 
-	const isActive = (path: string, owns: readonly string[]) =>
-		location.pathname === path ||
-		(path !== "/chat" && location.pathname.startsWith(path)) ||
-		owns.some((prefix) => location.pathname.startsWith(prefix));
-
 	if (isCollapsed) return null;
 
 	return (
@@ -871,63 +855,65 @@ export function Sidebar() {
 			</Brand>
 
 			<Group>
-				<Row
+				<NewChat
 					type="button"
 					onClick={() => {
 						setLiveId(null);
 						navigate("/chat", { state: { freshChat: true } });
 					}}
 				>
-					<NewChatIcon>
-						<Icon name="edit_square" size={17} />
-					</NewChatIcon>
+					<Icon name="edit_square" size={17} />
 					<span>New chat</span>
 					<Shortcut>{MOD_LABEL}N</Shortcut>
-				</Row>
+				</NewChat>
 				<Row
 					type="button"
 					onClick={() => navigate("/chat/history")}
 					$active={location.pathname === "/chat/history"}
+					aria-current={location.pathname === "/chat/history" ? "page" : undefined}
 				>
 					<Icon name="search" size={17} />
-					<span>Search chats</span>
+					<span>Search</span>
 					<Shortcut>{MOD_LABEL}⇧F</Shortcut>
 				</Row>
-				{SECTIONS.map((section) => (
-					<Row
-						key={section.path}
-						type="button"
-						$active={isActive(section.path, section.owns)}
-						aria-current={isActive(section.path, section.owns) ? "page" : undefined}
-						onClick={() => navigate(section.path)}
-					>
-						<Icon name={section.icon} size={17} />
-						<span>{section.label}</span>
-						{section.path === "/store" && running.length > 0 && (
-							<Progress aria-label={`Downloading, ${percent} percent`}>{percent}%</Progress>
-						)}
-					</Row>
-				))}
+				{[MODELS, CONNECTORS].map((section) => {
+					const active = isIn(section, location.pathname);
+					return (
+						<Row
+							key={section.path}
+							type="button"
+							$active={active}
+							aria-current={active ? "page" : undefined}
+							onClick={() => navigate(section.path)}
+						>
+							<Icon name={section.icon} size={17} />
+							<span>{section.label}</span>
+							{section === MODELS && downloading !== null && (
+								<Progress aria-label={`Downloading, ${downloading} percent`}>{downloading}%</Progress>
+							)}
+						</Row>
+					);
+				})}
 			</Group>
 
 			<Recents>
 				{pinned.length > 0 && <SectionLabel>Pinned</SectionLabel>}
 				{pinned.map(item)}
-				<SectionLabel>Recents</SectionLabel>
+				<SectionLabel>Chats</SectionLabel>
 				{recents?.length === 0 && <Empty>No chats yet</Empty>}
 				{unpinned.slice(0, RECENT_LIMIT).map(item)}
 			</Recents>
 
 			<FootWrap ref={footRef}>
 				{menuOpen && (
-					<Menu role="menu" aria-label="Local engine">
+					<Menu role="menu" aria-label="Model">
 						<MenuHeader>
 							<strong>{engineName}</strong>
 							<span>
 								{modelStatus.kind === "ready"
-									? `Running on this device${quant ? ` · KV ${quant}` : ""}`
+									? "Running on this device"
 									: modelStatus.kind === "loading"
-										? "Mapping weights into memory"
+										? "This takes a few seconds"
 										: "Pick a model to start chatting"}
 							</span>
 						</MenuHeader>
@@ -947,7 +933,7 @@ export function Sidebar() {
 							onClick={toggleAirGap}
 						>
 							<Icon name="shield" size={16} />
-							Air-Gap mode
+							Offline mode
 							<em>{airGap ? "On" : "Off"}</em>
 						</MenuItem>
 						<MenuDivider />
@@ -968,7 +954,7 @@ export function Sidebar() {
 							Settings
 							<kbd>{MOD_LABEL},</kbd>
 						</MenuItem>
-						<MenuItem type="button" role="menuitem" onClick={() => go("/about")}>
+						<MenuItem type="button" role="menuitem" onClick={() => go("/settings/about")}>
 							<Icon name="info" size={16} />
 							About Neurix
 						</MenuItem>
@@ -991,7 +977,7 @@ export function Sidebar() {
 					onClick={() => setMenuOpen((v) => !v)}
 					aria-haspopup="menu"
 					aria-expanded={menuOpen}
-					aria-label={`Local engine: ${engineName}${airGap ? ", Air-Gap on" : ""}`}
+					aria-label={`Model: ${engineName}${airGap ? ", offline mode on" : ""}`}
 				>
 					<StatusDot $state={engineState} aria-hidden="true" />
 					<EngineText>
@@ -1000,16 +986,17 @@ export function Sidebar() {
 							<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{engineDetail}</span>
 						</span>
 					</EngineText>
-					{modelStatus.kind === "ready" && quant && <Badge>{quant}</Badge>}
 					{airGap && (
-						<Badge $tone="primary" title="Air-Gap on">
+						<Badge $tone="primary" title="Offline mode is on">
 							<Icon name="shield" size={10} />
 						</Badge>
 					)}
+					<Icon name="unfold_more" size={15} />
 					{modelStatus.kind === "loading" && <WarmingBar aria-hidden="true" />}
 				</EnginePill>
 				<GearBtn
 					type="button"
+					$active={isIn(SETTINGS, location.pathname)}
 					aria-label="Settings"
 					title={`Settings (${MOD_LABEL},)`}
 					onClick={() => go("/settings")}

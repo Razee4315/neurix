@@ -1,6 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Icon } from "@/components/ui/Icon";
-import { EmptyArt } from "@/components/ui/Illustrations";
 import { useToast } from "@/components/ui/Toast";
 import { useAppContext } from "@/context/AppContext";
 import { pickFolder, readFolder } from "@/services/connectorService";
@@ -29,7 +28,7 @@ import styled from "styled-components";
 
 /**
  * Connectors: real working sources the assistant reads from locally.
- * - Local folders (SQLite FTS5 persistent index + PDF/DOCX/Markdown extraction)
+ * - Local folders (persistent full-text index + PDF/DOCX/Markdown extraction)
  * - Gmail (Read-only IMAP)
  * - GitHub (Public repositories, issues & PRs)
  * - Local Documents (Instant file picker for .txt, .md, .csv, .json)
@@ -39,9 +38,7 @@ interface Connector {
 	id: "files" | "gmail" | "github";
 	name: string;
 	icon: string;
-	tint: string;
 	description: string;
-	access: string;
 	online?: boolean;
 }
 
@@ -50,41 +47,32 @@ const CONNECTORS: Connector[] = [
 		id: "files",
 		name: "Local folders",
 		icon: "folder_open",
-		tint: "#3b5f8f",
-		description:
-			"Index folders on this computer with persistent SQLite FTS5 search across Markdown, code, PDF, and DOCX files.",
-		access: "Indexed on this device",
+		description: "Your own files, PDF and Word included",
 	},
 	{
 		id: "gmail",
 		name: "Gmail",
 		icon: "mail",
-		tint: "#c2463a",
-		description:
-			"Search and summarise your newest emails locally; draft replies for you to review and send.",
-		access: "Read-only",
+		description: "Your newest emails",
 		online: true,
 	},
 	{
 		id: "github",
 		name: "GitHub",
 		icon: "github",
-		tint: "#2b3440",
-		description:
-			"Read public repository READMEs, open issues, and pull requests directly into your chat context.",
-		access: "Public repositories",
+		description: "Public projects, with their issues and pull requests",
 		online: true,
 	},
 ];
 
 const Page = styled.div`
-	max-width: 54rem;
+	max-width: 44rem;
 	margin: 0 auto;
-	padding: 1.5rem 1.25rem 3rem;
+	padding: clamp(1.5rem, 4vw, 2.5rem) 1.25rem 3rem;
 `;
 
 const Intro = styled.p`
-	margin: 0 0 1.25rem;
+	margin: 0 0 1rem;
 	font-size: ${tokens.typography.fontSize.base};
 	line-height: 1.6;
 	color: ${tokens.colors.onSurfaceVariant};
@@ -134,55 +122,27 @@ const AirGapBtn = styled.button`
 	}
 `;
 
-const Grid = styled.div`
+const List = styled.div`
 	display: grid;
-	grid-template-columns: 1fr;
-	gap: 0.75rem;
 
-	@media (min-width: 720px) {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
+	> * + * { border-top: 1px solid ${tokens.colors.outlineVariant}; }
 `;
 
-const Card = styled.div<{ $expanded?: boolean }>`
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 0.75rem;
-	padding: 1rem;
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-	border-radius: ${tokens.borderRadius.xl};
-	transition: border-color ${tokens.transitions.fast};
-
-	${({ $expanded }) =>
-		$expanded &&
-		`
-		@media (min-width: 720px) {
-			grid-column: 1 / -1;
-		}
-	`}
-
-	&:hover {
-		border-color: ${tokens.colors.outline};
-	}
+const Entry = styled.div`
+	display: grid;
+	gap: 1rem;
+	padding: 1.125rem 0;
 `;
 
-const CardTop = styled.div`
+const EntryTop = styled.div`
 	display: flex;
 	align-items: center;
-	gap: 0.75rem;
+	gap: 1rem;
 `;
 
-const Tile = styled.span<{ $tint: string }>`
+const Tile = styled.span`
 	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	border-radius: ${tokens.borderRadius.lg};
-	background: ${({ $tint }) => $tint};
-	color: #ffffff;
+	color: ${tokens.colors.onSurfaceVariant};
 	flex-shrink: 0;
 `;
 
@@ -199,8 +159,7 @@ const Name = styled.div`
 	}
 
 	span {
-		font-family: ${tokens.typography.fontFamily.mono};
-		font-size: 0.6875rem;
+		font-size: ${tokens.typography.fontSize.sm};
 		color: ${tokens.colors.onSurfaceVariant};
 	}
 `;
@@ -255,39 +214,10 @@ const Badge = styled.span`
 	flex-shrink: 0;
 `;
 
-const DocsStrip = styled.div`
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 0.75rem;
-	margin-top: 0.75rem;
-	padding: 0.875rem 1rem;
-	border-radius: ${tokens.borderRadius.xl};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-`;
-
-const DocsStripLeft = styled.div`
-	display: flex;
-	align-items: center;
-	gap: 0.75rem;
-	min-width: 0;
-	flex: 1;
-`;
-
-const DocsStripActions = styled.div`
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-`;
-
 const Heading = styled.h2`
 	margin: 1.5rem 0 0.625rem;
-	font-size: 0.6875rem;
+	font-size: ${tokens.typography.fontSize.sm};
 	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.12em;
 	color: ${tokens.colors.onSurfaceVariant};
 `;
 
@@ -403,24 +333,14 @@ const IconBtn = styled.button`
 	}
 `;
 
-const DesktopTag = styled.span`
-	height: 24px;
-	padding: 0 0.5rem;
-	display: inline-flex;
-	align-items: center;
-	border-radius: ${tokens.borderRadius.circle};
-	border: 1px solid ${tokens.colors.outlineVariant};
-	color: ${tokens.colors.onSurfaceVariant};
-	font-size: ${tokens.typography.fontSize.xs};
-	flex-shrink: 0;
-`;
-
 const Form = styled.form`
 	display: flex;
 	flex-direction: column;
-	gap: 0.5rem;
-	padding-top: 0.5rem;
-	border-top: 1px solid ${tokens.colors.outlineVariant};
+	gap: 0.625rem;
+	max-width: 28rem;
+	margin-left: calc(20px + 1rem);
+
+	@media (max-width: 599px) { margin-left: 0; }
 `;
 
 const Field = styled.input`
@@ -482,36 +402,6 @@ const PrimaryBtn = styled(ConnectBtn)`
 		opacity: 0.6;
 		cursor: default;
 	}
-`;
-
-const EmptyConnectorsBox = styled.div`
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	text-align: center;
-	margin-top: 1.5rem;
-	padding: 2rem 1.25rem;
-	border-radius: ${tokens.borderRadius.xl};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-	gap: 0.5rem;
-`;
-
-const EmptyConnectorsTitle = styled.p`
-	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: ${tokens.typography.fontSize.md};
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	color: ${tokens.colors.onSurface};
-	margin-top: 0.25rem;
-`;
-
-const EmptyConnectorsSub = styled.p`
-	font-size: ${tokens.typography.fontSize.sm};
-	color: ${tokens.colors.onSurfaceVariant};
-	max-width: 24rem;
-	line-height: 1.5;
-	margin: 0;
 `;
 
 const HiddenInput = styled.input`
@@ -653,7 +543,6 @@ export function ConnectorsPage() {
 		);
 
 	const actions = (c: Connector) => {
-		if (c.id === "files" && phone) return <DesktopTag>Desktop app</DesktopTag>;
 		switch (c.id) {
 			case "files":
 				return (
@@ -708,23 +597,18 @@ export function ConnectorsPage() {
 		}
 	};
 
-	const card = (c: Connector) => {
-		const isExpanded =
-			(c.id === "gmail" && openForm === "gmail") ||
-			(c.id === "github" && openForm === "github");
-		return (
-			<Card key={c.id} $expanded={isExpanded}>
-				<CardTop>
-					<Tile $tint={c.tint}>
-						<Icon name={c.icon} size={18} />
+	const entry = (c: Connector) => (
+			<Entry key={c.id}>
+				<EntryTop>
+					<Tile>
+						<Icon name={c.icon} size={20} />
 					</Tile>
 					<Name>
 						<strong>{c.name}</strong>
-						<span>{c.access}</span>
+						<span>{c.description}</span>
 					</Name>
 					{actions(c)}
-				</CardTop>
-				<Description>{c.description}</Description>
+				</EntryTop>
 				{c.id === "gmail" && openForm === "gmail" && (
 					<Form onSubmit={submitGmail}>
 						<Field
@@ -763,7 +647,7 @@ export function ConnectorsPage() {
 							</PrimaryBtn>
 							<Description>
 								{airGapped
-									? "Paused while Air-Gap Mode is enabled."
+									? "Paused while offline mode is on."
 									: phone
 										? "Read only. The password stays in memory until the app closes."
 										: "Read only. The password stays in memory until you quit."}
@@ -789,15 +673,14 @@ export function ConnectorsPage() {
 							</PrimaryBtn>
 							<Description>
 								{airGapped
-									? "Paused while Air-Gap Mode is enabled."
+									? "Paused while offline mode is on."
 									: "Public repositories."}
 							</Description>
 						</FormRow>
 					</Form>
 				)}
-			</Card>
-		);
-	};
+			</Entry>
+	);
 
 	const hasAnyConnected =
 		folders.length > 0 || docs.length > 0 || Boolean(gmail) || repos.length > 0;
@@ -812,10 +695,7 @@ export function ConnectorsPage() {
 					onChange={onFilesPicked}
 				/>
 				<Intro>
-					Connectors let the assistant read from your local files and trusted
-					repositories. Everything is indexed and processed on this device, and
-					the assistant only reads: it never modifies, sends, or deletes
-					anything.
+					Let Neurix read your own things. It never changes them.
 				</Intro>
 
 				{airGapped && (
@@ -827,61 +707,44 @@ export function ConnectorsPage() {
 								color={tokens.colors.secondary}
 							/>
 							<span>
-								<strong>Air-Gap Mode Active:</strong> Online connectors (Gmail
-								and GitHub) are locked at the local network boundary.{" "}
-								<strong>Local folders · SQLite FTS5</strong> and{" "}
-								<strong>Documents</strong> remain 100% functional offline.
+								Offline mode is on, so Gmail and GitHub are paused.
 							</span>
 						</AirGapText>
-						<AirGapBtn type="button" onClick={() => navigate("/settings")}>
-							Air-Gap Settings
+						<AirGapBtn type="button" onClick={() => navigate("/settings/privacy")}>
+							Change
 						</AirGapBtn>
 					</AirGapBanner>
 				)}
 
-				<Heading>Available</Heading>
-				<Grid>{CONNECTORS.map(card)}</Grid>
+				<List>
+					{/* A phone cannot share a whole folder; there it is Documents instead. */}
+					{CONNECTORS.filter((c) => !(phone && c.id === "files")).map(entry)}
+					<Entry>
+						<EntryTop>
+							<Tile>
+								<Icon name="description" size={20} />
+							</Tile>
+							<Name>
+								<strong>Documents</strong>
+								<span>Text, Markdown, CSV or JSON</span>
+							</Name>
+							{countBadge(docs.length)}
+							<ConnectBtn
+								type="button"
+								onClick={() => fileInput.current?.click()}
+								disabled={picking}
+							>
+								{docs.length > 0 ? "Add files" : "Pick files"}
+							</ConnectBtn>
+						</EntryTop>
+					</Entry>
+				</List>
 
-				<DocsStrip>
-					<DocsStripLeft>
-						<Tile $tint="#8a5a2b">
-							<Icon name="description" size={18} />
-						</Tile>
-						<Name>
-							<strong>Documents · Quick local files</strong>
-							<span>
-								Pick .txt, .md, .csv, or .json files directly from this device
-							</span>
-						</Name>
-					</DocsStripLeft>
-					<DocsStripActions>
-						{countBadge(docs.length)}
-						<ConnectBtn
-							type="button"
-							onClick={() => fileInput.current?.click()}
-							disabled={picking}
-						>
-							{docs.length > 0 ? "Add files" : "Pick files"}
-						</ConnectBtn>
-					</DocsStripActions>
-				</DocsStrip>
-
-				{!hasAnyConnected ? (
-					<EmptyConnectorsBox>
-						<EmptyArt kind="connectors" />
-						<EmptyConnectorsTitle>
-							No sources connected yet
-						</EmptyConnectorsTitle>
-						<EmptyConnectorsSub>
-							Connect a local folder, pick documents, or link a repository above
-							to ground your chats in your own files with clickable citations.
-						</EmptyConnectorsSub>
-					</EmptyConnectorsBox>
-				) : (
+				{hasAnyConnected && (
 					<>
 						{!phone && folders.length > 0 && (
 							<>
-								<Heading>Connected folders (SQLite FTS5)</Heading>
+								<Heading>Folders</Heading>
 								<FolderList>
 									{folders.map((f) => (
 										<FolderRow key={f.path}>
@@ -977,7 +840,7 @@ export function ConnectorsPage() {
 
 						{(gmail || repos.length > 0) && (
 							<>
-								<Heading>Connected accounts & repositories</Heading>
+								<Heading>Accounts and projects</Heading>
 								<FolderList>
 									{gmail && (
 										<FolderRow>

@@ -8,6 +8,7 @@ import { modelService } from "@/services";
 import type { Character, DownloadedModel } from "@/services/types";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
+import { characterLabel } from "@/utils/characterLabel";
 import { accentOf } from "@/utils/characterAccent";
 import { parseShared, shareCharacter } from "@/utils/characterShare";
 import { FRIEND_TEMPLATES, relationshipOf } from "@/utils/persona";
@@ -158,11 +159,9 @@ const Scroll = styled.div`
 
 const SectionLabel = styled.div`
   font-family: ${tokens.typography.fontFamily.label};
-  font-size: ${tokens.typography.fontSize.xs};
+  font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.bold};
   color: ${tokens.colors.onSurfaceVariant};
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   padding: 0.75rem 0.25rem 0.5rem;
 `;
 
@@ -254,10 +253,8 @@ const MoreBtn = styled.button`
 const ActiveBadge = styled.span<{ $accent: string }>`
   margin-top: auto;
   align-self: flex-end;
-  font-size: 0.6875rem;
+  font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.bold};
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: ${({ $accent }) => $accent};
 `;
 
@@ -302,10 +299,8 @@ const MenuItem = styled.button<{ $danger?: boolean }>`
 
 const MenuHeader = styled.div`
   padding: 0.5rem 0.75rem 0.25rem;
-  font-size: ${tokens.typography.fontSize.xs};
+  font-size: ${tokens.typography.fontSize.sm};
   color: ${tokens.colors.onSurfaceVariant};
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-weight: ${tokens.typography.fontWeight.bold};
 `;
 
@@ -791,13 +786,13 @@ export function CharacterPicker({ open, onClose, showModels = false }: Props) {
 						<Icon name={c.icon || "person"} size={20} />
 					</IconBubble>
 					<div>
-						<CardName>{c.name}</CardName>
+						<CardName>{characterLabel(c)}</CardName>
 						<CardDesc>
 							{c.description ||
 								(c.persona ? relationshipOf(c.persona).label : c.is_preset ? "" : "Custom")}
 						</CardDesc>
 					</div>
-					{isActive && <ActiveBadge $accent={accent}>Active</ActiveBadge>}
+					{isActive && <ActiveBadge $accent={accent}>In use</ActiveBadge>}
 				</CardBase>
 				<MoreBtn
 					type="button"
@@ -861,7 +856,7 @@ export function CharacterPicker({ open, onClose, showModels = false }: Props) {
 															<Spinner $size={14} /> Loading…
 														</>
 													) : isActive ? (
-														"Loaded"
+														"In use"
 													) : (
 														m.size_label
 													)}
@@ -904,7 +899,7 @@ export function CharacterPicker({ open, onClose, showModels = false }: Props) {
 						</FriendCreate>
 					</Grid>
 
-					<SectionLabel>Presets</SectionLabel>
+					<SectionLabel>Characters</SectionLabel>
 					<Grid>{sortedPresets.map(renderCard)}</Grid>
 
 					<SectionLabel>My characters</SectionLabel>

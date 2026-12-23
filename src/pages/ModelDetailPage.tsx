@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { DetailsList } from "@/components/ui/DetailsList";
 import { Icon } from "@/components/ui/Icon";
 import { ModelMeters } from "@/components/ui/Meter";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
@@ -36,11 +37,8 @@ const Page = styled.div`
 const HeroActionCard = styled.section`
 	display: flex;
 	flex-direction: column;
-	gap: 0.875rem;
-	padding: 1.25rem;
-	border-radius: ${tokens.borderRadius.xl};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
+	gap: 1.25rem;
+	padding: 0.5rem 0 1rem;
 `;
 
 const HeroTopRow = styled.div`
@@ -60,11 +58,8 @@ const HeroTitleGroup = styled.div`
 `;
 
 const CompanyTag = styled.span`
-	font-size: ${tokens.typography.fontSize.xs};
-	color: ${tokens.colors.primary};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: ${tokens.typography.letterSpacing.wider};
+	font-size: ${tokens.typography.fontSize.base};
+	color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const ModelName = styled.h1`
@@ -73,39 +68,6 @@ const ModelName = styled.h1`
 	font-weight: ${tokens.typography.fontWeight.bold};
 	color: ${tokens.colors.onSurface};
 	line-height: 1.15;
-`;
-
-const MetaBadges = styled.div`
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.375rem;
-`;
-
-const TagBadge = styled.span`
-	display: inline-flex;
-	align-items: center;
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	padding: 0.2rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${alpha(tokens.colors.primary, "18")};
-	color: ${tokens.colors.primary};
-`;
-
-const MonoPill = styled.span`
-	display: inline-flex;
-	align-items: center;
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-variant-numeric: tabular-nums;
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	padding: 0.2rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${tokens.colors.surfaceContainerHigh};
-	color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const Description = styled.p`
@@ -144,27 +106,8 @@ const BestForTag = styled.span`
 `;
 
 const FitCallout = styled.div<{ $tone: "good" | "warn" }>`
-	display: flex;
-	gap: 0.5rem;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	padding: 0.65rem 0.875rem;
-	border-radius: ${tokens.borderRadius.lg};
-	font-size: ${tokens.typography.fontSize.sm};
-	line-height: 1.45;
-	color: ${tokens.colors.onSurface};
-	background: ${({ $tone }) =>
-		alpha(
-			$tone === "warn" ? tokens.colors.error : tokens.colors.primary,
-			"12",
-		)};
-	border: 1px solid
-		${({ $tone }) =>
-			alpha(
-				$tone === "warn" ? tokens.colors.error : tokens.colors.primary,
-				"40",
-			)};
+	font-size: ${tokens.typography.fontSize.md};
+	color: ${({ $tone }) => ($tone === "warn" ? tokens.colors.error : tokens.colors.onSurface)};
 `;
 
 const FitCalloutLeft = styled.div`
@@ -173,23 +116,6 @@ const FitCalloutLeft = styled.div`
 	gap: 0.5rem;
 	flex: 1;
 	min-width: 12rem;
-`;
-
-const FitStatusBadge = styled.span<{ $tone: "good" | "warn" }>`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	padding: 0.175rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	color: ${({ $tone }) =>
-		$tone === "warn" ? tokens.colors.error : tokens.colors.primary};
-	background: ${({ $tone }) =>
-		alpha(
-			$tone === "warn" ? tokens.colors.error : tokens.colors.primary,
-			"1e",
-		)};
 `;
 
 const CtaRow = styled.div`
@@ -245,59 +171,6 @@ const SizeNote = styled.p`
 `;
 
 /* ── 2-Column Specifications Bento Grid ── */
-
-const SectionBlock = styled.section`
-	display: flex;
-	flex-direction: column;
-	gap: 0.5rem;
-`;
-
-const SectionLabel = styled.h2`
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.12em;
-	color: ${tokens.colors.onSurfaceVariant};
-	padding-left: 0.125rem;
-`;
-
-const SpecsBentoGrid = styled.div`
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.5rem;
-
-	@media (max-width: 460px) {
-		grid-template-columns: 1fr;
-	}
-`;
-
-const SpecCell = styled.div`
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 0.25rem;
-	padding: 0.75rem 0.875rem;
-	border-radius: ${tokens.borderRadius.lg};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-`;
-
-const InfoLabel = styled.span`
-	font-size: ${tokens.typography.fontSize.xs};
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const InfoValue = styled.span<{ $mono?: boolean }>`
-	font-family: ${({ $mono }) =>
-		$mono
-			? tokens.typography.fontFamily.mono
-			: tokens.typography.fontFamily.body};
-	font-variant-numeric: tabular-nums;
-	font-size: ${tokens.typography.fontSize.sm};
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	color: ${tokens.colors.onSurface};
-	overflow-wrap: anywhere;
-`;
 
 const REASONING_LABEL: Record<Reasoning, string> = {
 	none: "Answers directly",
@@ -378,12 +251,16 @@ export function ModelDetailPage() {
 	const added = model.tag === "Added";
 	const ramGb = nominalRamGb(deviceMemory);
 	const warnFit = fit === "tight" || fit === "too_big";
-	const fitLabel =
-		fit === "too_big"
-			? "May be slow"
-			: fit === "tight"
-				? "Tight fit"
-				: "Fits comfortably";
+
+	const specs: [string, string][] = [
+		[added ? "Uploaded by" : "Made by", model.company],
+		["Memory needed", `${model.min_ram_gb} GB${ramGb ? ` (this device has ${ramGb} GB)` : ""}`],
+		["Size", `${model.size_label}, ${model.parameters} parameters`],
+		["Compression", model.quantization],
+		["Remembers up to", `${model.context_length.toLocaleString()} tokens`],
+		["Reasoning", REASONING_LABEL[model.reasoning]],
+		...(model.released ? [["Released", releaseLabel(model.released)] as [string, string]] : []),
+	];
 
 	return (
 		<AppLayout title={model.name} back="/store">
@@ -395,11 +272,6 @@ export function ModelDetailPage() {
 							<CompanyTag>{model.company}</CompanyTag>
 							<ModelName>{model.name}</ModelName>
 						</HeroTitleGroup>
-						<MetaBadges>
-							<TagBadge>{model.tag}</TagBadge>
-							<MonoPill>{model.quantization.split(" ")[0]}</MonoPill>
-							<MonoPill>{model.size_label}</MonoPill>
-						</MetaBadges>
 					</HeroTopRow>
 
 					<Description>{model.description}</Description>
@@ -436,16 +308,13 @@ export function ModelDetailPage() {
 										? `Not enough free storage: ${formatGB(freeBytes ?? 0)} GB free, ${model.size_label} needed.`
 										: `${fitSummary(model, deviceMemory)}.${
 												fit === "too_big"
-													? " A smaller model will run more reliably."
+													? " Try a smaller one."
 													: fit === "tight"
-														? " Expect slower generation under memory load."
+														? " It may be slow."
 														: ""
 											}`}
 								</span>
 							</FitCalloutLeft>
-							<FitStatusBadge $tone={warnFit || noSpace ? "warn" : "good"}>
-								{noSpace ? "Low disk" : fitLabel}
-							</FitStatusBadge>
 						</FitCallout>
 					)}
 
@@ -453,7 +322,7 @@ export function ModelDetailPage() {
 						{isDownloaded ? (
 							<DownloadedBtn type="button" onClick={() => navigate("/models")}>
 								<Icon name="check_circle" size={18} />
-								Installed. Open My Models
+								Installed
 							</DownloadedBtn>
 						) : inProgress ? (
 							<DownloadBtn
@@ -484,58 +353,15 @@ export function ModelDetailPage() {
 								</DownloadBtn>
 								<SizeNote>
 									{settings?.air_gap
-										? "Air-Gap Mode is active. Turn it off in Settings to download new weights."
-										: `Downloaded once (${model.size_label}), verified with SHA-256, then runs 100% offline`}
+										? "Offline mode is on. Turn it off in Settings to download."
+										: "One download. Works offline after that."}
 								</SizeNote>
 							</>
 						)}
 					</CtaRow>
 				</HeroActionCard>
 
-				<SectionBlock>
-					<SectionLabel>Specifications</SectionLabel>
-					<SpecsBentoGrid>
-						<SpecCell>
-							<InfoLabel>{added ? "Uploaded by" : "Company"}</InfoLabel>
-							<InfoValue>{model.company}</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Parameters</InfoLabel>
-							<InfoValue $mono>{model.parameters}</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Quantization</InfoLabel>
-							<InfoValue $mono>{model.quantization}</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Memory needed</InfoLabel>
-							<InfoValue $mono>
-								{model.min_ram_gb} GB
-								{ramGb ? ` (device: ${ramGb} GB)` : ""}
-							</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Context window</InfoLabel>
-							<InfoValue $mono>
-								up to {model.context_length.toLocaleString()} tokens
-							</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Reasoning</InfoLabel>
-							<InfoValue>{REASONING_LABEL[model.reasoning]}</InfoValue>
-						</SpecCell>
-						<SpecCell>
-							<InfoLabel>Download size</InfoLabel>
-							<InfoValue $mono>{model.size_label}</InfoValue>
-						</SpecCell>
-						{model.released && (
-							<SpecCell>
-								<InfoLabel>Released</InfoLabel>
-								<InfoValue>{releaseLabel(model.released)}</InfoValue>
-							</SpecCell>
-						)}
-					</SpecsBentoGrid>
-				</SectionBlock>
+				<DetailsList title="Technical details" rows={specs} />
 			</Page>
 		</AppLayout>
 	);

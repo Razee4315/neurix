@@ -1,4 +1,5 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { ModelTabs } from "@/components/layout/ModelTabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { ModelMeters } from "@/components/ui/Meter";
@@ -11,7 +12,6 @@ import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { formatGB } from "@/utils/format";
 import {
-	type Fit,
 	fitSummary,
 	modelFit,
 	nominalRamGb,
@@ -24,27 +24,6 @@ import styled, { keyframes } from "styled-components";
 
 // Matches the tags in src-tauri/src/models/catalog.rs.
 const FILTERS = ["All", "Tiny", "Fast", "Balanced", "Smart", "Specialist"];
-
-const FALLBACK_DESKTOP_RAM_BYTES = 8 * 1024 ** 3;
-
-function quantSummary(quantization: string): string {
-	const code = quantization.split(" ")[0] || quantization;
-	if (code.startsWith("Q4_K")) return `${code} · balanced speed/quality`;
-	if (code.startsWith("Q4_0")) return `${code} · fast 4-bit QAT`;
-	if (code.startsWith("Q5_K")) return `${code} · higher accuracy 5-bit`;
-	if (code.startsWith("Q6_K")) return `${code} · near-lossless 6-bit`;
-	if (code.startsWith("Q8_0")) return `${code} · max 8-bit fidelity`;
-	return `${code} · local GGUF`;
-}
-
-function fitBadgeMeta(fit: Fit): {
-	label: "Fits comfortably" | "Tight fit" | "May be slow";
-	tone: "good" | "tight" | "slow";
-} {
-	if (fit === "too_big") return { label: "May be slow", tone: "slow" };
-	if (fit === "tight") return { label: "Tight fit", tone: "tight" };
-	return { label: "Fits comfortably", tone: "good" };
-}
 
 /* ── Styles ── */
 
@@ -99,7 +78,6 @@ const AirGapBtn = styled.button`
 
 const TopBar = styled.div`
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.625rem;
 	margin-bottom: 1rem;
@@ -147,22 +125,24 @@ const AddHfHeaderBtn = styled.button`
 	justify-content: center;
 	gap: 0.4rem;
 	height: 44px;
-	padding: 0 0.875rem;
+	padding: 0 1rem;
 	border-radius: ${tokens.borderRadius.lg};
-	border: 1px solid ${alpha(tokens.colors.primary, "55")};
-	background: ${alpha(tokens.colors.primary, "14")};
-	color: ${tokens.colors.primary};
-	font-size: ${tokens.typography.fontSize.sm};
-	font-weight: ${tokens.typography.fontWeight.semibold};
+	border: 1px solid ${tokens.colors.outlineVariant};
+	background: transparent;
+	color: ${tokens.colors.onSurface};
+	font-size: ${tokens.typography.fontSize.base};
+	font-weight: ${tokens.typography.fontWeight.medium};
 	white-space: nowrap;
 	cursor: pointer;
-	transition: all ${tokens.transitions.fast};
+	transition: background ${tokens.transitions.fast};
 
-	&:hover {
-		background: ${alpha(tokens.colors.primary, "24")};
-	}
-	&:active {
-		transform: scale(0.98);
+	&:hover { background: ${tokens.colors.surfaceContainerHigh}; }
+
+	/* A phone shows only the plus, beside the search box. */
+	@media (max-width: 480px) {
+		width: 44px;
+		padding: 0;
+		span { display: none; }
 	}
 `;
 
@@ -188,10 +168,8 @@ const PickLabel = styled.div`
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  font-size: 0.6875rem;
+  font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.bold};
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: ${tokens.colors.primary};
   margin-bottom: 0.5rem;
 `;
@@ -276,24 +254,19 @@ const PickReason = styled.div`
   color: ${tokens.colors.secondary};
 `;
 
-const SectionRow = styled.div`
+const FilterRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.625rem;
+  gap: 1rem;
+  margin-bottom: 0.875rem;
 `;
 
-const SectionTitle = styled.h2`
-  font-size: 0.6875rem;
-  font-weight: ${tokens.typography.fontWeight.bold};
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: ${tokens.colors.onSurfaceVariant};
-`;
-
+/* A phone shows the free space under Installed; here the filters need the width. */
 const StorageHint = styled.span`
-  display: inline-flex;
+  display: none;
+  @media (min-width: 720px) { display: inline-flex; }
+  flex-shrink: 0;
   align-items: center;
   gap: 0.375rem;
   font-size: ${tokens.typography.fontSize.xs};
@@ -304,7 +277,6 @@ const Chips = styled.div`
   display: flex;
   gap: 0.375rem;
   overflow-x: auto;
-  margin-bottom: 0.875rem;
   &::-webkit-scrollbar { display: none; }
   scrollbar-width: none;
 `;
@@ -443,8 +415,8 @@ const CardMaker = styled.span`
 
 const CardSize = styled.span`
   flex-shrink: 0;
-  font-size: ${tokens.typography.fontSize.sm};
-  font-family: ${tokens.typography.fontFamily.mono};
+  font-size: ${tokens.typography.fontSize.base};
+  font-variant-numeric: tabular-nums;
   color: ${tokens.colors.onSurfaceVariant};
 `;
 
@@ -490,72 +462,15 @@ const CardTags = styled.div`
 	}
 `;
 
-const FitBadge = styled.span<{ $tone: "good" | "tight" | "slow" }>`
+const Badge = styled.span<{ $tone: "ok" | "busy" | "muted" }>`
 	display: inline-flex;
 	align-items: center;
-	gap: 0.25rem;
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	padding: 0.175rem 0.45rem;
-	border-radius: ${tokens.borderRadius.sm};
-	white-space: nowrap;
-	/* Good news stays quiet and neutral; colour is kept for the cautions, so
-	   "fits" never reads like the red "may be slow" in clay themes. */
-	color: ${({ $tone }) =>
-		$tone === "good"
-			? tokens.colors.onSurfaceVariant
-			: $tone === "tight"
-				? tokens.colors.secondary
-				: tokens.colors.error};
-	background: ${({ $tone }) =>
-		$tone === "good"
-			? tokens.colors.surfaceContainerHighest
-			: $tone === "tight"
-				? alpha(tokens.colors.secondary, "18")
-				: alpha(tokens.colors.error, "18")};
-`;
-
-const QuantTag = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.medium};
-	padding: 0.15rem 0.45rem;
-	border-radius: ${tokens.borderRadius.sm};
-	color: ${tokens.colors.onSurfaceVariant};
-	background: ${tokens.colors.surfaceContainerHigh};
-	white-space: nowrap;
-`;
-
-const Badge = styled.span<{ $tone: "ok" | "busy" | "muted" }>`
+	gap: 0.3rem;
 	flex-shrink: 0;
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	padding: 0.2rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	color: ${({ $tone }) =>
-		$tone === "ok"
-			? tokens.colors.secondary
-			: $tone === "busy"
-				? tokens.colors.tertiary
-				: tokens.colors.onSurfaceVariant};
-	background: ${({ $tone }) =>
-		$tone === "ok"
-			? alpha(tokens.colors.secondary, "18")
-			: $tone === "busy"
-				? alpha(tokens.colors.tertiary, "22")
-				: tokens.colors.surfaceContainerHighest};
-`;
-
-const Tag = styled.span`
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	padding: 0.125rem 0.375rem;
-	border-radius: ${tokens.borderRadius.sm};
-	color: ${tokens.colors.onSurfaceVariant};
-	border: 1px solid ${alpha(tokens.colors.outlineVariant, "80")};
-	white-space: nowrap;
+	font-size: ${tokens.typography.fontSize.sm};
+	font-weight: ${tokens.typography.fontWeight.medium};
+	font-variant-numeric: tabular-nums;
+	color: ${({ $tone }) => ($tone === "busy" ? tokens.colors.primary : tokens.colors.onSurfaceVariant)};
 `;
 
 const FitNote = styled.div<{ $severe: boolean }>`
@@ -566,14 +481,6 @@ const FitNote = styled.div<{ $severe: boolean }>`
 	font-size: ${tokens.typography.fontSize.xs};
 	color: ${({ $severe }) =>
 		$severe ? tokens.colors.error : tokens.colors.tertiary};
-`;
-
-const Footnote = styled.p`
-	margin-top: 1rem;
-	font-size: ${tokens.typography.fontSize.xs};
-	line-height: ${tokens.typography.lineHeight.relaxed};
-	color: ${tokens.colors.outline};
-	text-align: center;
 `;
 
 /* The way to models the store doesn't list: a link from Hugging Face. */
@@ -633,7 +540,7 @@ function AddFromLink({ onClick }: { onClick: () => void }) {
 			<AddText>
 				<strong>Add a model from Hugging Face</strong>
 				<span>
-					Paste a link to a GGUF chat model and Neurix checks it will run here.
+					Paste a link. Neurix checks that it will run here.
 				</span>
 			</AddText>
 			<Icon name="chevron_right" size={18} color={tokens.colors.outline} />
@@ -744,7 +651,12 @@ export function ModelStorePage() {
 
 	const statusBadge = (m: ModelInfo) => {
 		const dl = downloads[m.id];
-		if (installed.has(m.id)) return <Badge $tone="ok">Installed</Badge>;
+		if (installed.has(m.id)) return (
+			<Badge $tone="ok">
+				<Icon name="check" size={14} />
+				Installed
+			</Badge>
+		);
 		if (dl?.status === "downloading") {
 			const pct = Math.round(
 				(dl.downloadedBytes / Math.max(dl.totalBytes, 1)) * 100,
@@ -775,12 +687,12 @@ export function ModelStorePage() {
 		!query &&
 		filter === 0;
 	const ramGb = nominalRamGb(deviceMemory);
-	const effectiveMemory = deviceMemory ?? FALLBACK_DESKTOP_RAM_BYTES;
 
 	return (
-		<AppLayout title="Model Store">
+		<AppLayout title="Models">
 			<OfflineBanner />
 			<Page>
+				<ModelTabs current="store" />
 				{settings?.air_gap && (
 					<AirGapBanner role="status">
 						<AirGapText>
@@ -789,14 +701,10 @@ export function ModelStorePage() {
 								size={16}
 								color={tokens.colors.secondary}
 							/>
-							<span>
-								<strong>Air-Gap Mode Active:</strong> Outbound model downloads
-								are locked. Installed models in My Models continue to run 100%
-								offline.
-							</span>
+							<span>Offline mode is on, so nothing can be downloaded.</span>
 						</AirGapText>
-						<AirGapBtn type="button" onClick={() => navigate("/settings")}>
-							Manage Air-Gap
+						<AirGapBtn type="button" onClick={() => navigate("/settings/privacy")}>
+							Change
 						</AirGapBtn>
 					</AirGapBanner>
 				)}
@@ -820,7 +728,7 @@ export function ModelStorePage() {
 						aria-label="Add model from Hugging Face"
 					>
 						<Icon name="add" size={16} />
-						Add from Hugging Face
+						<span>Add your own</span>
 					</AddHfHeaderBtn>
 				</TopBar>
 
@@ -837,12 +745,6 @@ export function ModelStorePage() {
 						<PickText>{pick.description}</PickText>
 						<MeterRow>
 							<ModelMeters quality={pick.quality} speed={pick.speed} />
-							<QuantTag>{quantSummary(pick.quantization)}</QuantTag>
-							<FitBadge $tone="good">
-								<Icon name="check_circle" size={11} />
-								Fits comfortably
-							</FitBadge>
-							{pick.reasoning !== "none" && <Tag>Can think</Tag>}
 						</MeterRow>
 						<PickActions>
 							<PickButton
@@ -859,35 +761,33 @@ export function ModelStorePage() {
 						{ramGb && (
 							<PickReason>
 								<Icon name="check_circle" size={13} />
-								Chosen for your {ramGb} GB of memory, with room to spare
+								Runs well on this device
 							</PickReason>
 						)}
 					</Pick>
 				)}
 
-				<SectionRow>
-					<SectionTitle>All models</SectionTitle>
+				<FilterRow>
+					<Chips role="group" aria-label="Filter by type">
+						{FILTERS.map((f, i) => (
+							<Chip
+								key={f}
+								type="button"
+								$active={i === filter}
+								aria-pressed={i === filter}
+								onClick={() => setFilter(i)}
+							>
+								{f}
+							</Chip>
+						))}
+					</Chips>
 					{freeSpace && (
 						<StorageHint>
 							<Icon name="storage" size={13} />
 							{freeSpace} GB free
 						</StorageHint>
 					)}
-				</SectionRow>
-
-				<Chips role="group" aria-label="Filter by type">
-					{FILTERS.map((f, i) => (
-						<Chip
-							key={f}
-							type="button"
-							$active={i === filter}
-							aria-pressed={i === filter}
-							onClick={() => setFilter(i)}
-						>
-							{f}
-						</Chip>
-					))}
-				</Chips>
+				</FilterRow>
 
 				{catalogStatus === "error" ? (
 					<CatalogError role="alert">
@@ -920,7 +820,7 @@ export function ModelStorePage() {
 				) : filtered.length === 0 ? (
 					<>
 						<EmptyState
-							art="search"
+							icon="search"
 							message="No models match"
 							subtitle="Try a different search or filter, or add a model from Hugging Face."
 						/>
@@ -931,11 +831,6 @@ export function ModelStorePage() {
 						<Cards>
 							{filtered.map((m, i) => {
 								const rawFit = modelFit(m, deviceMemory);
-								const resolvedFit =
-									rawFit === "unknown"
-										? modelFit(m, effectiveMemory)
-										: rawFit;
-								const fitMeta = fitBadgeMeta(resolvedFit);
 								const warn =
 									(rawFit === "tight" || rawFit === "too_big") &&
 									!installed.has(m.id);
@@ -958,22 +853,8 @@ export function ModelStorePage() {
 										<CardBottom>
 											<CardMeters>
 												<ModelMeters quality={m.quality} speed={m.speed} />
-												<QuantTag>{quantSummary(m.quantization)}</QuantTag>
 											</CardMeters>
 											<CardTags>
-												<FitBadge $tone={fitMeta.tone}>
-													<Icon
-														name={
-															fitMeta.tone === "good"
-																? "check_circle"
-																: "warning"
-														}
-														size={11}
-													/>
-													{fitMeta.label}
-												</FitBadge>
-												{m.reasoning === "always" && <Tag>Thinks first</Tag>}
-												{m.reasoning === "optional" && <Tag>Can think</Tag>}
 												{statusBadge(m)}
 											</CardTags>
 										</CardBottom>
@@ -987,11 +868,6 @@ export function ModelStorePage() {
 								);
 							})}
 						</Cards>
-						<Footnote>
-							Quality and speed compare the models in this list with each other.
-							Use the speed test in My Models to measure one on this device.
-						</Footnote>
-						<AddFromLink onClick={() => navigate("/store/add")} />
 					</>
 				)}
 			</Page>

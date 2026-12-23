@@ -13,6 +13,7 @@ import { saveFileAs } from "@/services/fileService";
 import { CHAT_OPENED, CHAT_RENAMED, CHAT_STARTED } from "@/services/historyService";
 import type { Character, InferenceEvent } from "@/services/types";
 import { tokens } from "@/theme/tokens";
+import { characterLabel } from "@/utils/characterLabel";
 import { accentOf } from "@/utils/characterAccent";
 import { cleanResponse } from "@/utils/cleanResponse";
 import { readDraft, writeDraft } from "@/utils/drafts";
@@ -68,7 +69,6 @@ import {
 	QueueList,
 	SlashMenu,
 	UserMessage,
-	compactTokens,
 	estimateTokens,
 } from "./chat/ComposerExtras";
 import { FileCards, SourceChips } from "./chat/FileCards";
@@ -158,19 +158,13 @@ import {
 	TopBarBtn,
 	TypingDots,
 	EngineLine,
-	EngineTag,
-	PersonaPill,
-	TrustBadge,
-	TrustColumn,
+	GetModel,
 	VariantBtn,
 	VariantSwitch,
 	VirtualList,
 	VirtualRow,
 	WarmingTrack,
 	Welcome,
-	WorkspaceCard,
-	WorkspaceHead,
-	WorkspaceLede,
 	WorkspaceStarters,
 	WorkspaceTitle,
 	WorkspaceWelcome,
@@ -683,7 +677,23 @@ export function ChatPage() {
 	// Saves run one at a time, so a slow one can't land over a newer one.
 	const saveChainRef = useRef<Promise<void>>(Promise.resolve());
 
-	const characterName = activeCharacter?.name ?? "Neurix";
+	const characterName = characterLabel(activeCharacter);
+
+	// With nothing installed there is no one to answer: the empty chat offers
+	// a model instead of prompts. Unknown (null) counts as "has one".
+	const [installedCount, setInstalledCount] = useState<number | null>(null);
+	useEffect(() => {
+		if (modelStatus.kind !== "idle") return;
+		let gone = false;
+		modelService
+			.getDownloadedModels()
+			.then((models) => !gone && setInstalledCount(models.length))
+			.catch(() => {});
+		return () => {
+			gone = true;
+		};
+	}, [modelStatus.kind]);
+	const noModels = modelStatus.kind === "idle" && installedCount === 0;
 	const accent = accentOf(activeCharacter);
 
 	/* ── Persistence ── */
@@ -1961,8 +1971,8 @@ export function ChatPage() {
 		<>
 			{showLoading && (
 				<LoadingOverlay
-					title="Loading model"
-					subtitle="This can take a few seconds…"
+					title="Waking it up"
+					subtitle="This takes a few seconds."
 				/>
 			)}
 			{!isLoadingModel && loadProblem?.kind === "failed" && (
@@ -1987,8 +1997,8 @@ export function ChatPage() {
 			)}
 			{!isLoadingModel && loadProblem?.kind === "no-models" && (
 				<LoadingOverlay
-					title="No model installed yet"
-					subtitle="Neurix needs a model on this device to reply. Your message is kept. Download a model and come back."
+					title="Get a model first"
+					subtitle="Neurix needs one on this device to answer. Your message is kept."
 					icon={
 						<Icon
 							name="deployed_code"
@@ -2141,113 +2151,41 @@ export function ChatPage() {
 							!showStream &&
 							!activeCharacter?.persona && (
 								<WorkspaceWelcome $hero={hero} aria-label="New chat">
-									<WorkspaceCard>
-										<WorkspaceHead>
-											<PersonaPill
-												type="button"
-												$accent={accent}
-												onClick={() => {
-													dismissCoach();
-													setPickerOpen(true);
-												}}
-												aria-label={`Answering as ${characterName}. Change character or model.`}
-											>
-												<i>
-													<Icon
-														name={activeCharacter?.icon || "smart_toy"}
-														size={12}
-													/>
-												</i>
-												<span>{characterName}</span>
-												<Icon name="expand_more" size={12} />
-											</PersonaPill>
-											<WorkspaceTitle>
-												{activeCharacter?.greeting || "What are we working on?"}
-											</WorkspaceTitle>
-											<WorkspaceLede>
-												{activeCharacter?.description
-													? `${activeCharacter.description}.`
-													: "Ask, draft, or think something through. Replies are written by the model on this device."}
-											</WorkspaceLede>
-										</WorkspaceHead>
-										<TrustColumn>
-											{settings?.air_gap ? (
-												<TrustBadge
-													$strict
-													title="Air-Gap is on: Neurix makes no network requests."
-												>
-													<Icon name="shield" size={12} />
-													Air-Gapped
-												</TrustBadge>
-											) : (
-												<TrustBadge title="Replies are written on this device. Nothing you type is sent anywhere.">
-													<Icon name="cloud_off" size={12} />
-													100% Local · Offline
-												</TrustBadge>
-											)}
-										</TrustColumn>
-										<EngineLine role="status" aria-live="polite">
-											{modelStatus.kind === "loading" ? (
-												<>
-													<Icon name="memory" size={13} />
-													<span>
-														Warming up {modelStatus.id}… You can type now.
-													</span>
+									<WorkspaceTitle>
+										{activeCharacter?.greeting || "What can I help you with?"}
+									</WorkspaceTitle>
+									{noModels ? (
+										<GetModel>
+											<p>Neurix needs a model on this device before it can answer.</p>
+											<PrimaryCta type="button" onClick={() => navigate("/onboarding")}>
+												<Icon name="download" size={18} />
+												Get a model
+											</PrimaryCta>
+										</GetModel>
+									) : (
+										<>
+											{modelStatus.kind === "loading" && (
+												<EngineLine role="status" aria-live="polite">
 													<WarmingTrack aria-hidden="true" />
-												</>
-											) : modelStatus.kind === "ready" ? (
-												<>
-													<Icon name="memory" size={13} />
-													<strong title={modelStatus.model.name}>
-														{modelStatus.model.name}
-													</strong>
-													{modelStatus.model.kv_cache_quant && (
-														<EngineTag title="Memory cache precision">
-															KV{" "}
-															{modelStatus.model.kv_cache_quant.toUpperCase()}
-														</EngineTag>
-													)}
-													{modelStatus.model.flash_attention && (
-														<EngineTag>Flash Attn</EngineTag>
-													)}
-													{(modelStatus.model.gpu_layers ?? 0) > 0 && (
-														<EngineTag>
-															GPU {modelStatus.model.gpu_layers}
-														</EngineTag>
-													)}
-													{modelStatus.model.context_length > 0 && (
-														<EngineTag title="How much of the chat the model can hold">
-															{compactTokens(modelStatus.model.context_length)}{" "}
-															ctx
-														</EngineTag>
-													)}
-												</>
-											) : (
-												<>
-													<Icon name="memory" size={13} />
-													<span>
-														No model in memory yet. Your last one loads when you
-														send.
-													</span>
-												</>
+													<span>Getting ready. You can type already.</span>
+												</EngineLine>
 											)}
-										</EngineLine>
-										{starters.length > 0 && (
-											<WorkspaceStarters>
-												{starters.map((starter) => (
-													<StarterChip
-														key={starter}
-														type="button"
-														$accent={accent}
-														onClick={() => fillInput(starter)}
-													>
-														<span>{starter}</span>
-														<Icon name="arrow_outward" size={14} />
-													</StarterChip>
-												))}
-											</WorkspaceStarters>
-										)}
-									</WorkspaceCard>
+											{starters.length > 0 && (
+												<WorkspaceStarters>
+													{starters.map((starter) => (
+														<StarterChip
+															key={starter}
+															type="button"
+															$accent={accent}
+															onClick={() => fillInput(starter)}
+														>
+															<span>{starter}</span>
+														</StarterChip>
+													))}
+												</WorkspaceStarters>
+											)}
+										</>
+									)}
 								</WorkspaceWelcome>
 							)}
 
@@ -2525,7 +2463,7 @@ export function ChatPage() {
 						{prefs.showPrivacyNote && (
 							<ComposerNote>
 								<Icon name="enhanced_encryption" size={12} />
-								Runs entirely on this device. Nothing you type leaves it.
+								Private. Runs on this device.
 							</ComposerNote>
 						)}
 					</InputBar>

@@ -1,7 +1,9 @@
 import { AppLayout } from "@/components/layout/AppLayout";
+import { DetailsList } from "@/components/ui/DetailsList";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingOverlay } from "@/components/ui/LoadingOverlay";
+import { ProgressBar } from "@/components/ui/ProgressBar";
 import { useAppContext } from "@/context/AppContext";
 import { useDownloads } from "@/context/DownloadContext";
 import { canDownloadInBackground } from "@/services/androidBridge";
@@ -14,208 +16,80 @@ import { isMobile, vibrate } from "@/utils/platform";
 import { useCatalogModel } from "@/utils/useCatalogModel";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import styled, { keyframes } from "styled-components";
-
-const fillIn = keyframes`
-  from { width: 0%; }
-`;
+import styled from "styled-components";
 
 const Page = styled.div`
-  max-width: 44rem;
+  min-height: 100%;
+  max-width: 40rem;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem;
+  padding: 2rem 1.5rem 12vh;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-`;
-
-const Header = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.25rem;
-`;
-
-const ModelMetaRow = styled.div`
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem;
-`;
-
-const ModelName = styled.span`
-	font-size: ${tokens.typography.fontSize.base};
-	font-weight: ${tokens.typography.fontWeight.medium};
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const QuantPill = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	padding: 0.15rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${tokens.colors.surfaceContainerHigh};
-	color: ${tokens.colors.onSurfaceVariant};
+  justify-content: center;
 `;
 
 const Title = styled.h1`
-	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: clamp(1.5rem, 6vw, 2rem);
-	font-weight: ${tokens.typography.fontWeight.bold};
-	color: ${tokens.colors.onSurface};
-	margin-top: 0.125rem;
+  font-family: ${tokens.typography.fontFamily.headline};
+  font-size: ${tokens.typography.fontSize.xl};
+  font-weight: ${tokens.typography.fontWeight.semibold};
+  color: ${tokens.colors.onSurface};
 `;
 
-const ProgressCard = styled.div`
-	display: flex;
-	flex-direction: column;
-	gap: 0.875rem;
-	padding: 1.125rem;
-	border-radius: ${tokens.borderRadius.xl};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
+const Percent = styled.p<{ $quiet: boolean }>`
+  margin: 0.25rem 0 clamp(1.25rem, 4vh, 2rem);
+  font-family: ${tokens.typography.fontFamily.headline};
+  font-size: clamp(4.5rem, 20vw, 7.5rem);
+  font-weight: ${tokens.typography.fontWeight.bold};
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: ${({ $quiet }) => ($quiet ? tokens.colors.onSurfaceVariant : tokens.colors.onSurface)};
+
+  small {
+    font-size: 0.45em;
+    font-weight: ${tokens.typography.fontWeight.medium};
+    letter-spacing: 0;
+    margin-left: 0.08em;
+    color: ${tokens.colors.onSurfaceVariant};
+  }
 `;
 
-const StatsRow = styled.div`
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-end;
-	gap: 1rem;
-`;
-
-const StatLabel = styled.span`
-	font-size: ${tokens.typography.fontSize.xs};
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const StatValue = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-variant-numeric: tabular-nums;
-	font-size: ${tokens.typography.fontSize.xl};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	color: ${tokens.colors.onSurface};
-`;
-
-const PrimaryValue = styled(StatValue)`
-	color: ${tokens.colors.secondary};
-`;
-
-const BarTrack = styled.div`
-	width: 100%;
-	height: 10px;
-	background: ${tokens.colors.surfaceContainerHighest};
-	border-radius: ${tokens.borderRadius.circle};
-	overflow: hidden;
-`;
-
-const BarFill = styled.div<{ $pct: number; $failed?: boolean }>`
-	height: 100%;
-	width: ${({ $pct }) => $pct}%;
-	border-radius: ${tokens.borderRadius.circle};
-	/* A failed download is not progress: the bar goes to the error tone. */
-	background: ${({ $failed }) => ($failed ? tokens.colors.error : tokens.colors.primary)};
-	animation: ${fillIn} 0.8s ease-out both;
-	transition: width 0.36s ease-out;
-`;
-
-const BarInfo = styled.div`
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-variant-numeric: tabular-nums;
-	font-size: ${tokens.typography.fontSize.sm};
-`;
-
-const BarText = styled.span`
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const BarPct = styled.span`
-	color: ${tokens.colors.primary};
-	font-weight: ${tokens.typography.fontWeight.bold};
-`;
-
-const DestinationRow = styled.div`
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	padding-top: 0.75rem;
-	border-top: 1px solid ${tokens.colors.outlineVariant};
-	font-size: ${tokens.typography.fontSize.xs};
-	color: ${tokens.colors.onSurfaceVariant};
-`;
-
-const DestinationPath = styled.span`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.375rem;
-	font-family: ${tokens.typography.fontFamily.mono};
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-`;
-
-const ChecksumBadge = styled.span<{ $active: boolean }>`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	font-family: ${tokens.typography.fontFamily.mono};
-	color: ${({ $active }) =>
-		$active ? tokens.colors.secondary : tokens.colors.onSurfaceVariant};
-	font-weight: ${({ $active }) =>
-		$active
-			? tokens.typography.fontWeight.semibold
-			: tokens.typography.fontWeight.regular};
+const Facts = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.875rem;
+  font-size: ${tokens.typography.fontSize.md};
+  font-variant-numeric: tabular-nums;
+  color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const Hint = styled.p`
-  font-size: ${tokens.typography.fontSize.base};
-  color: ${tokens.colors.onSurfaceVariant};
-  line-height: ${tokens.typography.lineHeight.relaxed};
+  margin-top: 1.75rem;
+  font-size: ${tokens.typography.fontSize.md};
+  color: ${tokens.colors.onSurface};
+  line-height: 1.5;
 `;
 
-const springIn = keyframes`
-  0% { transform: scale(0); opacity: 0; }
-  60% { transform: scale(1.2); }
-  80% { transform: scale(0.95); }
-  100% { transform: scale(1); opacity: 1; }
-`;
-
-const SuccessBlock = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-`;
-
-const SuccessCircle = styled.div`
-  width: 56px;
-  height: 56px;
-  border-radius: ${tokens.borderRadius.circle};
-  background: ${alpha(tokens.colors.secondary, "18")};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: ${springIn} 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+const Extra = styled.div`
+  margin-top: 1.5rem;
 `;
 
 const ActionRow = styled.div`
   display: flex;
-  gap: 0.5rem;
+  gap: 0.625rem;
+  margin-top: 1.75rem;
 `;
 
 const ActionBtn = styled.button<{ $variant?: "danger" | "primary" }>`
-  flex: 1;
-  padding: 0.75rem;
-  border-radius: ${tokens.borderRadius.md};
-  font-size: ${tokens.typography.fontSize.sm};
-  font-weight: ${tokens.typography.fontWeight.bold};
+  flex: 0 1 auto;
+  min-width: 8.5rem;
+  min-height: 48px;
+  white-space: nowrap;
+  padding: 0 1rem;
+  border-radius: ${tokens.borderRadius.lg};
+  font-size: ${tokens.typography.fontSize.md};
+  font-weight: ${tokens.typography.fontWeight.semibold};
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -227,9 +101,9 @@ const ActionBtn = styled.button<{ $variant?: "danger" | "primary" }>`
 		$variant === "danger"
 			? `
     background: transparent;
-    border: 1px solid ${alpha(tokens.colors.error, "33")};
-    color: ${tokens.colors.error};
-    &:hover { background: ${alpha(tokens.colors.error, "0d")}; }
+    border: none;
+    color: ${tokens.colors.onSurfaceVariant};
+    &:hover { color: ${tokens.colors.error}; background: ${alpha(tokens.colors.error, "14")}; }
   `
 			: $variant === "primary"
 				? `
@@ -247,29 +121,13 @@ const ActionBtn = styled.button<{ $variant?: "danger" | "primary" }>`
   &:active { transform: scale(0.98); }
 `;
 
-const Reason = styled.div`
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-start;
-  padding: 0.75rem 0.875rem;
-  border-radius: ${tokens.borderRadius.xl};
-  background: ${alpha(tokens.colors.error, "14")};
-  border: 1px solid ${alpha(tokens.colors.error, "40")};
-  color: ${tokens.colors.onSurface};
-  font-size: ${tokens.typography.fontSize.sm};
-  line-height: ${tokens.typography.lineHeight.relaxed};
-  text-align: left;
-
-  svg { margin-top: 2px; }
-`;
-
 const TITLES = {
 	idle: "Not downloading",
-	downloading: "Downloading model",
-	verifying: "Checking the download",
-	paused: "Download paused",
+	downloading: "Downloading",
+	verifying: "Checking the file",
+	paused: "Paused",
 	failed: "Download failed",
-	finished: "Download complete",
+	finished: "Ready",
 } as const;
 
 export function DownloadingPage() {
@@ -338,7 +196,7 @@ export function DownloadingPage() {
 	}
 
 	if (opening) {
-		return <LoadingOverlay title={`Loading ${model.name}`} subtitle="Getting your first chat ready…" />;
+		return <LoadingOverlay title="Waking it up" subtitle="Your first chat opens in a moment." />;
 	}
 
 	const status = dl?.status ?? "idle";
@@ -368,121 +226,45 @@ export function DownloadingPage() {
 	return (
 		<AppLayout title="Download" back="/store">
 			<Page>
-				<Header>
-					<ModelMetaRow>
-						<ModelName>
-							{model.name} · {model.size_label}
-						</ModelName>
-						<QuantPill>{model.quantization}</QuantPill>
-					</ModelMetaRow>
-					<Title>{TITLES[status]}</Title>
-				</Header>
+				<Title aria-live="polite">
+					{status === "downloading" ? `Downloading ${model.name}` : TITLES[status]}
+				</Title>
+				<Percent $quiet={status === "paused" || status === "failed" || status === "idle"}>
+					{Math.floor(pct)}
+					<small>%</small>
+				</Percent>
 
-				<ProgressCard>
-					<StatsRow>
-						<div>
-							<StatLabel>Speed</StatLabel>
-							<br />
-							<PrimaryValue>
-								{status === "downloading" ? formatSpeed(speed) : "--"}
-							</PrimaryValue>
-						</div>
-						<div style={{ textAlign: "right" }}>
-							<StatLabel>Remaining</StatLabel>
-							<br />
-							<StatValue>
-								{status === "downloading"
-									? formatEta(totalBytes - downloaded, speed)
-									: "--"}
-							</StatValue>
-						</div>
-					</StatsRow>
+				<ProgressBar value={pct} label={`${model.name} download`} failed={status === "failed"} />
+				<Facts>
+					<span>
+						{formatBytes(downloaded)} of {formatBytes(totalBytes)}
+					</span>
+					{status === "downloading" && speed > 0 && (
+						<span>{formatEta(totalBytes - downloaded, speed)} left</span>
+					)}
+				</Facts>
 
-					<BarTrack
-						role="progressbar"
-						aria-label={`${model.name} download`}
-						aria-valuemin={0}
-						aria-valuemax={100}
-						aria-valuenow={Math.round(pct)}
-					>
-						<BarFill $pct={pct} $failed={status === "failed"} />
-					</BarTrack>
-
-					<BarInfo>
-						<BarText>
-							{formatBytes(downloaded)} / {formatBytes(totalBytes)}
-						</BarText>
-						<BarPct>{pct.toFixed(1)}%</BarPct>
-					</BarInfo>
-
-					<DestinationRow>
-						<DestinationPath title={`${model.hf_repo}/${model.hf_filename}`}>
-							<Icon name="storage" size={13} color={tokens.colors.primary} />
-							models/{model.id}/{model.hf_filename}
-						</DestinationPath>
-						<ChecksumBadge
-							$active={status === "verifying" || status === "finished"}
-						>
-							<Icon
-								name={
-									status === "finished" ? "check_circle" : "verified_user"
-								}
-								size={13}
-							/>
-							{status === "verifying"
-								? "Verifying SHA-256…"
-								: status === "finished"
-									? "SHA-256 verified"
-									: "SHA-256 integrity check"}
-						</ChecksumBadge>
-					</DestinationRow>
-				</ProgressCard>
-
-				{(status === "failed" || status === "paused") && dl?.error && (
-					<Reason role="alert">
-						<Icon
-							name={dl.blockedByWifi ? "wifi" : "error_outline"}
-							size={16}
-							color={tokens.colors.error}
-						/>
-						<span>
-							{dl.error}
-							{dl.blockedByWifi &&
-								` This download is ${model.size_label}. Connect to WiFi, or go ahead on this connection.`}
-						</span>
-					</Reason>
-				)}
-
-				{status === "idle" && (
-					<Hint>This model isn't downloading right now.</Hint>
-				)}
-
-				{status === "downloading" && (
-					<Hint>
-						{canDownloadInBackground()
-							? "You can switch apps or lock the screen: the download carries on in the background. Closing Neurix from recent apps pauses it, and it resumes from where it stopped."
-							: isMobile()
-								? "Keep Neurix open until this finishes. If it's interrupted, it resumes from where it stopped."
-								: "You can keep using Neurix while this downloads. Closing the app pauses it."}
-					</Hint>
-				)}
-
-				{status === "verifying" && <Hint>Making sure the file arrived intact…</Hint>}
-
-				{status === "paused" && !dl?.error && (
-					<Hint>Your progress is saved. Resume to continue from where it stopped.</Hint>
-				)}
-
-				{status === "finished" && (
-					<SuccessBlock>
-						<SuccessCircle>
-							<Icon name="check" size={28} color={tokens.colors.secondary} />
-						</SuccessCircle>
-						<Hint style={{ color: tokens.colors.secondary }}>
-							{activeModelId ? "Model ready. Opening My Models…" : "Model ready. Opening your first chat…"}
-						</Hint>
-					</SuccessBlock>
-				)}
+				<Hint role={dl?.error ? "alert" : undefined}>
+					{(status === "failed" || status === "paused") && dl?.error
+						? dl.blockedByWifi
+							? `${dl.error} It starts by itself on WiFi.`
+							: dl.error
+						: status === "downloading"
+							? canDownloadInBackground()
+								? "You can switch apps or lock the screen."
+								: isMobile()
+									? "Keep Neurix open. If it stops, it picks up where it left off."
+									: "You can keep using Neurix meanwhile."
+							: status === "paused"
+								? "Your progress is saved."
+								: status === "verifying"
+									? "Almost there."
+									: status === "finished"
+										? activeModelId
+											? "Opening My Models…"
+											: "Opening your first chat…"
+										: "This model isn't downloading right now."}
+				</Hint>
 
 				{status === "idle" && (
 					<ActionRow>
@@ -517,23 +299,33 @@ export function DownloadingPage() {
 								onClick={() => resumeDownload(model, { allowMobileData: true })}
 							>
 								<Icon name="download" size={16} />
-								Use this connection
+								Download anyway
 							</ActionBtn>
 						)}
-						{/* Blocked by WiFi too: once on WiFi, Resume goes ahead without allowing mobile data. */}
-						<ActionBtn
-							type="button"
-							$variant={dl?.blockedByWifi ? undefined : "primary"}
-							onClick={() => resumeDownload(model)}
-						>
-							<Icon name={status === "failed" ? "refresh" : "play_arrow"} size={16} />
-							{status === "failed" ? "Try again" : "Resume"}
-						</ActionBtn>
+						{!dl?.blockedByWifi && (
+							<ActionBtn type="button" $variant="primary" onClick={() => resumeDownload(model)}>
+								<Icon name={status === "failed" ? "refresh" : "play_arrow"} size={18} />
+								{status === "failed" ? "Try again" : "Resume"}
+							</ActionBtn>
+						)}
 						<ActionBtn type="button" $variant="danger" onClick={handleCancel}>
 							Cancel
 						</ActionBtn>
 					</ActionRow>
 				)}
+
+				<Extra>
+					<DetailsList
+						title="File details"
+						rows={[
+							["File", model.hf_filename],
+							["From", model.hf_repo],
+							["Compression", model.quantization],
+							["Speed", status === "downloading" ? formatSpeed(speed) : "–"],
+							["Safety check", status === "finished" ? "SHA-256 matched" : "SHA-256, before first use"],
+						]}
+					/>
+				</Extra>
 			</Page>
 		</AppLayout>
 	);

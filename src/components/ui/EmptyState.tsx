@@ -1,5 +1,4 @@
 import { Icon } from "@/components/ui/Icon";
-import { EmptyArt, type EmptyArtKind } from "@/components/ui/Illustrations";
 import { tokens } from "@/theme/tokens";
 import type { ReactNode } from "react";
 import styled, { keyframes } from "styled-components";
@@ -19,20 +18,9 @@ const Container = styled.div`
   animation: ${fadeIn} 0.3s ease-out both;
 `;
 
-const IconWrap = styled.div`
-  width: 52px;
-  height: 52px;
-  border-radius: ${tokens.borderRadius.circle};
-  background: ${tokens.colors.surfaceContainerHigh};
-  color: ${tokens.colors.outline};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-`;
-
 const Message = styled.p`
   font-family: ${tokens.typography.fontFamily.headline};
-  font-size: ${tokens.typography.fontSize.md};
+  font-size: ${tokens.typography.fontSize.lg};
   font-weight: ${tokens.typography.fontWeight.semibold};
   color: ${tokens.colors.onSurface};
   max-width: 260px;
@@ -40,7 +28,7 @@ const Message = styled.p`
 `;
 
 const Subtitle = styled.p`
-  font-size: ${tokens.typography.fontSize.sm};
+  font-size: ${tokens.typography.fontSize.base};
   color: ${tokens.colors.onSurfaceVariant};
   max-width: 280px;
   margin-top: 0.375rem;
@@ -56,8 +44,6 @@ const Actions = styled.div`
 `;
 
 interface EmptyStateProps {
-	/** Illustration to show. Takes precedence over `icon`. */
-	art?: EmptyArtKind;
 	icon?: string;
 	message?: string;
 	subtitle?: string;
@@ -66,7 +52,6 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({
-	art,
 	icon = "search",
 	message = "No results found",
 	subtitle,
@@ -74,13 +59,7 @@ export function EmptyState({
 }: EmptyStateProps) {
 	return (
 		<Container>
-			{art ? (
-				<EmptyArt kind={art} />
-			) : (
-				<IconWrap>
-					<Icon name={icon} size={24} />
-				</IconWrap>
-			)}
+			<Icon name={icon} size={28} color={tokens.colors.outline} />
 			<Message>{message}</Message>
 			{subtitle && <Subtitle>{subtitle}</Subtitle>}
 			{children && <Actions>{children}</Actions>}

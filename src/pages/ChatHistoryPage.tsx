@@ -6,6 +6,7 @@ import { historyService } from "@/services";
 import type { ConversationMeta } from "@/services/types";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
+import { characterLabel } from "@/utils/characterLabel";
 import {
 	type ChatMetadata,
 	assignChatFolder,
@@ -15,8 +16,8 @@ import {
 	writeChatMeta,
 } from "@/utils/chatMeta";
 import { shortId } from "@/utils/format";
-import { accentOf } from "@/utils/characterAccent";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { useToast } from "@/components/ui/Toast";
 import { vibrate } from "@/utils/platform";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,7 +27,7 @@ import styled, { keyframes } from "styled-components";
 /* ── Styles ── */
 
 const Page = styled.div`
-  max-width: 64rem;
+  max-width: 48rem;
   margin: 0 auto;
   padding: 1.25rem;
 `;
@@ -77,30 +78,19 @@ const SearchIconWrap = styled.div`
  * a chip. The list collapses entirely when the user has no characters
  * with chats yet. */
 
-const FilterRail = styled.div`
-  display: flex;
-  gap: 0.375rem;
-  overflow-x: auto;
-  margin-bottom: 1rem;
-  padding-bottom: 0.25rem;
-  -webkit-overflow-scrolling: touch;
-
-  &::-webkit-scrollbar { height: 0; }
-  scrollbar-width: none;
-`;
-
 const FilterChip = styled.button<{ $active: boolean; $accent: string }>`
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.375rem 0.75rem;
+  min-height: 36px;
+  padding: 0 0.875rem;
   flex-shrink: 0;
   border-radius: ${tokens.borderRadius.circle};
-  border: 1px solid ${({ $active, $accent }) => ($active ? $accent : alpha(tokens.colors.outlineVariant, "60"))};
+  border: none;
   background: ${({ $active, $accent }) =>
 		$active ? alpha($accent, "14") : tokens.colors.surfaceContainerLow};
   color: ${({ $active, $accent }) => ($active ? $accent : tokens.colors.onSurfaceVariant)};
-  font-size: ${tokens.typography.fontSize.xs};
+  font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.semibold};
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -152,11 +142,8 @@ const ChatItem = styled.div`
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem;
-  background: ${tokens.colors.surfaceContainerLow};
-  border: 1px solid ${tokens.colors.outlineVariant};
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
   border-radius: ${tokens.borderRadius.lg};
-  flex-wrap: wrap;
   transition: background ${tokens.transitions.fast};
   animation: ${slideIn} 0.3s ease-out both;
 
@@ -164,14 +151,11 @@ const ChatItem = styled.div`
   &:active { background: ${tokens.colors.surfaceContainerHighest}; }
 `;
 
-const ChatIcon = styled.div<{ $accent?: string }>`
+const ChatIcon = styled.div`
   width: 40px;
   height: 40px;
   border-radius: ${tokens.borderRadius.lg};
-  background: ${({ $accent }) =>
-		$accent ? alpha($accent, "1f") : tokens.colors.surfaceContainerHighest};
-  border: 1px solid
-    ${({ $accent }) => ($accent ? alpha($accent, "3a") : "transparent")};
+  background: ${tokens.colors.surfaceContainerHigh};
   display: flex;
   align-items: center;
   justify-content: center;
@@ -275,54 +259,29 @@ const RenameInput = styled.input`
   outline: none;
 `;
 
-/* Quiet icon buttons: the list is about the chats, so the actions stay out
-   of the way until pointed at or pressed. Delete only turns red then. */
-const ActionBtn = styled.button<{ $danger?: boolean }>`
-  width: 40px;
-  height: 40px;
-  background: transparent;
-  border: none;
-  border-radius: ${tokens.borderRadius.lg};
-  color: ${tokens.colors.onSurfaceVariant};
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background ${tokens.transitions.fast}, color ${tokens.transitions.fast};
-
-  &:hover, &:active {
-    background: ${({ $danger }) => ($danger ? alpha(tokens.colors.error, "1a") : tokens.colors.surfaceContainerHighest)};
-    color: ${({ $danger }) => ($danger ? tokens.colors.error : tokens.colors.onSurface)};
-  }
-`;
-
-const ActionGroup = styled.div`
-  display: flex;
-  gap: 0.25rem;
-  flex-shrink: 0;
-  margin-left: auto;
-`;
-
-const RowTools = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  flex-basis: 100%;
-  justify-content: flex-end;
-
-  @media (pointer: coarse) { button, select { min-height: 44px; } }
-`;
-
 const Toolbar = styled.div`
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 `;
 
+const WhoSelect = styled.select<{ $active: boolean }>`
+  max-width: 11rem;
+  min-height: 36px;
+  padding: 0 0.625rem;
+  border: none;
+  border-radius: ${tokens.borderRadius.circle};
+  background: ${({ $active }) => ($active ? alpha(tokens.colors.primary, "1f") : tokens.colors.surfaceContainerLow)};
+  color: ${({ $active }) => ($active ? tokens.colors.primary : tokens.colors.onSurfaceVariant)};
+  font-size: ${tokens.typography.fontSize.sm};
+  font-weight: ${tokens.typography.fontWeight.semibold};
+  cursor: pointer;
+`;
+
 const FolderCreator = styled.details`
-  flex-basis: 100%;
+  &[open] { flex-basis: 100%; }
 
   summary { display: inline-flex; }
   form { display: flex; gap: 0.375rem; margin-top: 0.375rem; max-width: 24rem; }
@@ -330,18 +289,20 @@ const FolderCreator = styled.details`
 `;
 
 const ToolControl = styled.button`
-  min-height: 32px;
+  min-height: 36px;
+  align-items: center;
   max-width: 100%;
-  padding: 0.25rem 0.5rem;
-  border-radius: ${tokens.borderRadius.md};
-  border: 1px solid ${tokens.colors.outlineVariant};
-  background: ${tokens.colors.surfaceContainer};
+  padding: 0 0.875rem;
+  border-radius: ${tokens.borderRadius.circle};
+  border: none;
+  background: ${tokens.colors.surfaceContainerLow};
   color: ${tokens.colors.onSurface};
   font: inherit;
-  font-size: ${tokens.typography.fontSize.xs};
+  font-size: ${tokens.typography.fontSize.sm};
+  font-weight: ${tokens.typography.fontWeight.semibold};
   cursor: pointer;
 
-  &:hover { border-color: ${tokens.colors.primary}; }
+  &:hover { color: ${tokens.colors.onSurface}; background: ${tokens.colors.surfaceContainerHigh}; }
   &:disabled { opacity: 0.55; cursor: default; }
 `;
 
@@ -472,7 +433,7 @@ export function ChatHistoryPage() {
 		for (const c of conversations) {
 			if (!c.character_id) continue;
 			const known = allCharacters.find((ch) => ch.id === c.character_id);
-			const name = known?.name ?? c.character_name ?? "Unknown";
+			const name = known ? characterLabel(known) : (c.character_name ?? "Unknown");
 			const entry = counts.get(c.character_id);
 			if (entry) entry.count += 1;
 			else counts.set(c.character_id, { id: c.character_id, name, count: 1 });
@@ -521,6 +482,13 @@ export function ChatHistoryPage() {
 		changeMetadata((current) => ({
 			...current,
 			pins: current.pins.includes(id) ? current.pins.filter((pin) => pin !== id) : [...current.pins, id],
+		}));
+	};
+
+	const moveToFolder = (chatId: string, folderId: string) => {
+		changeMetadata((current) => ({
+			...current,
+			folders: assignChatFolder(current.folders, chatId, folderId),
 		}));
 	};
 
@@ -628,7 +596,7 @@ export function ChatHistoryPage() {
 
 	return (
 		<AppLayout
-			title="Chat History"
+			title="Chats"
 			back="/chat"
 			rightActions={
 				conversations.length > 0 && !query ? (
@@ -645,7 +613,7 @@ export function ChatHistoryPage() {
 					</SearchIconWrap>
 					<SearchInput
 						type="search"
-						placeholder="Search titles and messages..."
+						placeholder="Search your chats"
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
 						aria-label="Search conversations"
@@ -672,8 +640,23 @@ export function ChatHistoryPage() {
 							</FilterChip>
 						);
 					})}
+					{filterChips.length > 1 && (
+						<WhoSelect
+							aria-label="Show chats with"
+							$active={characterFilter !== null}
+							value={characterFilter ?? ""}
+							onChange={(event) => setCharacterFilter(event.target.value || null)}
+						>
+							<option value="">Everyone</option>
+							{filterChips.map((chip) => (
+								<option key={chip.id} value={chip.id}>
+									{chip.name} ({chip.count})
+								</option>
+							))}
+						</WhoSelect>
+					)}
 					<FolderCreator>
-						<ToolControl as="summary">+ New folder</ToolControl>
+						<ToolControl as="summary">New folder</ToolControl>
 						<form onSubmit={addFolder}>
 							<RenameInput value={folderName} maxLength={40} aria-label="Folder name"
 								placeholder="Folder name" onChange={(event) => setFolderName(event.target.value)} />
@@ -681,38 +664,6 @@ export function ChatHistoryPage() {
 						</form>
 					</FolderCreator>
 				</Toolbar>
-
-				{filterChips.length > 1 && (
-					<FilterRail role="group" aria-label="Filter by character">
-						<FilterChip
-							type="button"
-							$active={characterFilter === null}
-							$accent={tokens.colors.primary}
-							aria-pressed={characterFilter === null}
-							onClick={() => setCharacterFilter(null)}
-						>
-							All
-						</FilterChip>
-						{filterChips.map((chip) => {
-							const c = characterById.get(chip.id);
-							const accent = c ? accentOf(c) : tokens.colors.onSurfaceVariant;
-							const isActive = characterFilter === chip.id;
-							return (
-								<FilterChip
-									key={chip.id}
-									type="button"
-									$active={isActive}
-									$accent={accent}
-									aria-pressed={isActive}
-									onClick={() => setCharacterFilter(isActive ? null : chip.id)}
-								>
-									{c && <Icon name={c.icon || "person"} size={12} color={accent} />}
-									{chip.name} · {chip.count}
-								</FilterChip>
-							);
-						})}
-					</FilterRail>
-				)}
 
 				{status === "loading" ? (
 					<ChatList aria-busy="true" aria-label="Loading conversations">
@@ -742,9 +693,9 @@ export function ChatHistoryPage() {
 				) : isEmpty ? (
 					<EmptyWrap>
 						<EmptyState
-							art="chats"
-							message="No conversations yet"
-							subtitle="Start a chat and it will be saved here automatically."
+							icon="chat_bubble"
+							message="No chats yet"
+							subtitle="They are saved here, on this device."
 						>
 							<StartChatBtn type="button" onClick={() => navigate("/chat", { state: { freshChat: true } })}>
 								<Icon name="edit_square" size={16} />
@@ -755,7 +706,7 @@ export function ChatHistoryPage() {
 				) : groups.length === 0 ? (
 					<EmptyWrap>
 						<EmptyState
-							art="search"
+							icon="search"
 							message="Nothing found"
 							subtitle={query ? "No matches in this view." : "No conversations match these filters."}
 						/>
@@ -770,17 +721,16 @@ export function ChatHistoryPage() {
 							<ChatList>
 								{items.map((entry) => {
 									const ch = entry.character_id ? characterById.get(entry.character_id) : undefined;
-									const accent = ch ? accentOf(ch) : undefined;
 									const isRenaming = renamingId === entry.id;
 									const isPinned = pinned.has(entry.id);
 									const folder = metadata.folders.find((f) => f.chats.includes(entry.id));
 									const body = (
 										<>
-											<ChatIcon $accent={accent}>
+											<ChatIcon>
 												<Icon
 													name={ch?.icon || "chat_bubble"}
 													size={18}
-													color={accent || tokens.colors.onSurfaceVariant}
+													color={tokens.colors.onSurfaceVariant}
 												/>
 											</ChatIcon>
 											<ChatInfo>
@@ -802,7 +752,9 @@ export function ChatHistoryPage() {
 												)}
 												{entry.snippet && !isRenaming && <Snippet>{entry.snippet.replace(/\*\*|`|#{1,6}\s/g, "")}</Snippet>}
 												<ChatMeta>
-													{entry.model_name} · {formatTime(entry.updated_at)}
+													{isPinned && <Icon name="push_pin" size={12} color={tokens.colors.primary} />}
+													{formatTime(entry.updated_at)}
+													{folder && ` · ${folder.name}`}
 												</ChatMeta>
 											</ChatInfo>
 										</>
@@ -820,51 +772,51 @@ export function ChatHistoryPage() {
 												</RowButton>
 											)}
 											{!isRenaming && (
-												<ActionGroup>
-													<ActionBtn type="button" aria-label={isPinned ? `Unpin ${entry.title}` : `Pin ${entry.title}`}
-														title={isPinned ? "Unpin" : "Pin"} aria-pressed={isPinned}
-														onClick={() => togglePin(entry.id)}>
-														<Icon name="push_pin" size={17} color={isPinned ? tokens.colors.primary : undefined} />
-													</ActionBtn>
-													<ActionBtn
-														type="button"
-														onClick={() => {
-															setRenamingId(entry.id);
-															setRenameValue(entry.title);
-														}}
-														aria-label={`Rename ${entry.title}`}
-													>
-														<Icon name="edit" size={17} />
-													</ActionBtn>
-													<ActionBtn
-														type="button"
-														$danger
-														onClick={() => handleDeleteOne(entry.id, entry.title)}
-														aria-label={`Delete ${entry.title}`}
-													>
-														<Icon name="delete" size={17} />
-													</ActionBtn>
-												</ActionGroup>
+												<MoreMenu
+													label={`More for ${entry.title}`}
+													items={[
+														{
+															label: isPinned ? "Unpin" : "Pin",
+															icon: "push_pin",
+															onSelect: () => togglePin(entry.id),
+														},
+														{
+															label: "Rename",
+															icon: "edit",
+															onSelect: () => {
+																setRenamingId(entry.id);
+																setRenameValue(entry.title);
+															},
+														},
+														...metadata.folders.map((item, i) => ({
+															label: item.name,
+															icon: "folder_open",
+															checked: folder?.id === item.id,
+															separated: i === 0,
+															// Choosing the folder it is in takes it out again.
+															onSelect: () => moveToFolder(entry.id, folder?.id === item.id ? "" : item.id),
+														})),
+														{
+															label: "Save as text",
+															icon: "description",
+															separated: true,
+															onSelect: () => void exportChat(entry.id, "md"),
+														},
+														{
+															label: "Save as data (JSON)",
+															icon: "data_object",
+															onSelect: () => void exportChat(entry.id, "json"),
+														},
+														{
+															label: "Delete",
+															icon: "delete",
+															danger: true,
+															separated: true,
+															onSelect: () => handleDeleteOne(entry.id, entry.title),
+														},
+													]}
+												/>
 											)}
-											{!isRenaming && (
-												<RowTools>
-													<ToolControl as="select" aria-label={`Folder for ${entry.title}`} value={folder?.id ?? ""}
-														disabled={!metadata.folders.length}
-														onChange={(event) => {
-															const id = event.target.value;
-															changeMetadata((current) => ({
-																...current,
-																folders: assignChatFolder(current.folders, entry.id, id),
-															}));
-														}}>
-														<option value="">No folder</option>
-														{metadata.folders.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-													</ToolControl>
-													<ToolControl type="button" onClick={() => void exportChat(entry.id, "md")}>Export .md</ToolControl>
-													<ToolControl type="button" onClick={() => void exportChat(entry.id, "json")}>Export .json</ToolControl>
-												</RowTools>
-											)}
-
 										</ChatItem>
 									);
 								})}

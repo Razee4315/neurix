@@ -52,7 +52,7 @@ export const GlobalStyles = createGlobalStyle`
     letter-spacing: var(--headline-tracking, 0);
   }
 
-  button, input, select, textarea {
+  button, input, select, textarea, a[download] {
     font-family: ${tokens.typography.fontFamily.label};
   }
 
@@ -64,7 +64,7 @@ export const GlobalStyles = createGlobalStyle`
   html[data-theme="paper"] h3 {
     font-weight: 600;
   }
-  html[data-theme="paper"] a { text-decoration: underline; text-underline-offset: 2px; }
+  html[data-theme="paper"] a:not([download]) { text-decoration: underline; text-underline-offset: 2px; }
 
   /* Phosphor: selected text inverts, as on a terminal. */
   html[data-theme="phosphor"] ::selection {

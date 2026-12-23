@@ -331,141 +331,39 @@ export const WorkspaceWelcome = styled.section<{ $hero?: boolean }>`
   @media (prefers-reduced-motion: reduce) { animation: none; }
 `;
 
-export const WorkspaceCard = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.875rem 1.25rem;
-  width: 100%;
-  padding: 1.25rem 1.25rem 1.125rem 1.375rem;
-  background: ${tokens.colors.surfaceContainerLow};
-  border: 1px solid ${alpha(tokens.colors.outlineVariant, "cc")};
-  border-left: 3px solid ${tokens.colors.primary};
-  border-radius: ${tokens.borderRadius.lg};
-  text-align: left;
-
-  @media (max-width: 600px) {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1rem 0.875rem 0.875rem 1rem;
-  }
-`;
-
-export const WorkspaceHead = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-`;
-
-export const PersonaPill = styled.button<{ $accent: string }>`
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  max-width: 100%;
-  height: 26px;
-  padding: 0 0.5rem 0 0.25rem;
-  border: 1px solid ${alpha(tokens.colors.outlineVariant, "cc")};
-  border-radius: ${tokens.borderRadius.md};
-  background: ${tokens.colors.surfaceContainer};
-  color: ${tokens.colors.onSurface};
-  font-size: ${tokens.typography.fontSize.xs};
-  font-weight: ${tokens.typography.fontWeight.medium};
-  cursor: pointer;
-
-  > i {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: ${tokens.borderRadius.sm};
-    background: ${({ $accent }) => alpha($accent, "26")};
-    color: ${({ $accent }) => $accent};
-  }
-  > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
-  &:focus-visible { outline: 2px solid ${tokens.colors.primary}; outline-offset: 2px; }
-`;
-
 export const WorkspaceTitle = styled.h2`
-  margin: 0;
+  margin: 0 0 1.75rem;
   font-family: ${tokens.typography.fontFamily.headline};
-  font-size: 1.5rem;
+  font-size: clamp(1.75rem, 6vw, 2.25rem);
   font-weight: ${tokens.typography.fontWeight.semibold};
-  letter-spacing: -0.015em;
-  line-height: 1.2;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-align: center;
   color: ${tokens.colors.onSurface};
   overflow-wrap: anywhere;
-
-  @media (max-width: 600px) { font-size: 1.25rem; }
+  text-wrap: balance;
 `;
 
-export const WorkspaceLede = styled.p`
-  margin: 0;
-  max-width: 34rem;
-  font-size: ${tokens.typography.fontSize.sm};
-  line-height: ${tokens.typography.lineHeight.relaxed};
-  color: ${tokens.colors.onSurfaceVariant};
-`;
-
-/* Right column on a computer, a row under the title on a phone. */
-export const TrustColumn = styled.div`
+/* Nothing is installed yet: the one thing to do next, instead of prompts that could not be answered. */
+export const GetModel = styled.div`
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 0.375rem;
-
-  @media (max-width: 600px) { flex-direction: row; flex-wrap: wrap; align-items: center; }
-`;
-
-export const TrustBadge = styled.span<{ $strict?: boolean }>`
-  display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
-  height: 24px;
-  padding: 0 0.5rem;
-  border-radius: ${tokens.borderRadius.md};
-  border: 1px solid ${({ $strict }) => ($strict ? alpha(tokens.colors.secondary, "80") : alpha(tokens.colors.outlineVariant, "cc"))};
-  background: ${({ $strict }) => ($strict ? alpha(tokens.colors.secondary, "14") : "transparent")};
-  color: ${({ $strict }) => ($strict ? tokens.colors.secondary : tokens.colors.onSurfaceVariant)};
-  font-size: 0.6875rem;
-  font-weight: ${tokens.typography.fontWeight.medium};
-  white-space: nowrap;
+  gap: 1.25rem;
+  padding-bottom: 1rem;
+  text-align: center;
+  font-size: ${tokens.typography.fontSize.md};
+  color: ${tokens.colors.onSurfaceVariant};
 `;
 
 export const EngineLine = styled.div`
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem 0.5rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid ${alpha(tokens.colors.outlineVariant, "99")};
-  font-size: ${tokens.typography.fontSize.xs};
+  justify-content: center;
+  gap: 0.75rem;
+  margin: -0.75rem 0 1.5rem;
+  font-size: ${tokens.typography.fontSize.base};
   color: ${tokens.colors.onSurfaceVariant};
-
-  > strong {
-    font-weight: ${tokens.typography.fontWeight.semibold};
-    color: ${tokens.colors.onSurface};
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 18rem;
-  }
-`;
-
-export const EngineTag = styled.span`
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 0.375rem;
-  border-radius: ${tokens.borderRadius.sm};
-  background: ${tokens.colors.surfaceContainerHigh};
-  font-family: ${tokens.typography.fontFamily.mono};
-  font-size: 0.656rem;
-  color: ${tokens.colors.onSurfaceVariant};
-  white-space: nowrap;
 `;
 
 const warmSweep = keyframes`
@@ -476,8 +374,7 @@ const warmSweep = keyframes`
 /* The model is still loading: say so calmly. Typing works meanwhile. */
 export const WarmingTrack = styled.span`
   position: relative;
-  flex: 1 1 6rem;
-  max-width: 12rem;
+  flex: 0 0 3.5rem;
   height: 3px;
   border-radius: 2px;
   background: ${tokens.colors.surfaceContainerHighest};
@@ -499,7 +396,6 @@ export const WarmingTrack = styled.span`
 `;
 
 export const WorkspaceStarters = styled.div`
-  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
@@ -575,12 +471,13 @@ export const StarterChip = styled.button<{ $accent: string }>`
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.625rem 0.875rem;
-  background: transparent;
-  border: 1px solid ${alpha(tokens.colors.outlineVariant, "cc")};
+  min-height: 48px;
+  padding: 0.625rem 1rem;
+  background: ${tokens.colors.surfaceContainerLow};
+  border: none;
   border-radius: ${tokens.borderRadius.xl};
   color: ${tokens.colors.onSurfaceVariant};
-  font-size: ${tokens.typography.fontSize.sm};
+  font-size: ${tokens.typography.fontSize.base};
   font-family: ${tokens.typography.fontFamily.body};
   text-align: left;
   cursor: pointer;

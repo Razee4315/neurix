@@ -1,11 +1,8 @@
 import { Icon } from "@/components/ui/Icon";
-import { SetupArt } from "@/components/ui/Illustrations";
 import { ModelMeters } from "@/components/ui/Meter";
-import { NeurixLogo } from "@/components/ui/NeurixLogo";
 import { useAppContext } from "@/context/AppContext";
 import { modelService, settingsService } from "@/services";
 import type { ModelInfo } from "@/services/types";
-import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
 import { modelFit, nominalRamGb, recommendModel } from "@/utils/modelFit";
 import { vibrate } from "@/utils/platform";
@@ -16,41 +13,18 @@ import styled, { keyframes } from "styled-components";
 
 /* First run is one decision: which model to download. Neurix can make that
    decision from the device's memory, so this screen proposes a model, offers
-   lightweight use-case presets, and gives a single primary Download CTA. */
+   three uses to choose from, and gives one Download button. */
 
 type UseCase = "everyday" | "coding" | "companions";
 
-interface UseCaseOption {
-	id: UseCase;
-	label: string;
-	icon: string;
-	hint: string;
-}
-
-const USE_CASES: UseCaseOption[] = [
-	{
-		id: "everyday",
-		label: "Everyday",
-		icon: "auto_awesome",
-		hint: "Balanced for everyday writing, summaries, and offline questions",
-	},
-	{
-		id: "coding",
-		label: "Coding",
-		icon: "code",
-		hint: "Tuned for code generation, debugging, and step-by-step logic",
-	},
-	{
-		id: "companions",
-		label: "Companions",
-		icon: "diversity_3",
-		hint: "Natural conversational tone for custom characters and friends",
-	},
+const USE_CASES: { id: UseCase; label: string }[] = [
+	{ id: "everyday", label: "Everyday" },
+	{ id: "coding", label: "Coding" },
+	{ id: "companions", label: "Conversation" },
 ];
 
-function cleanSizeLabel(label: string): string {
-	return label.trim().replace(/\s+/g, " ");
-}
+/** The first sentence of a model's description: enough to choose by. */
+const inShort = (text: string) => text.split(/(?<=\.)\s/)[0];
 
 function pickForUseCase(
 	catalog: ModelInfo[],
@@ -86,188 +60,118 @@ function pickForUseCase(
 }
 
 const rise = keyframes`
-	from { opacity: 0; transform: translateY(10px); }
-	to { opacity: 1; transform: translateY(0); }
+	from { opacity: 0; transform: translateY(12px); }
+	to { opacity: 1; transform: none; }
 `;
 
 const Container = styled.div`
 	height: 100vh;
 	height: 100dvh;
-	display: flex;
-	flex-direction: column;
+	overflow-y: auto;
+	display: grid;
+	align-content: center;
+	justify-items: center;
+	align-items: center;
 	background: ${tokens.surfaces.page};
 	color: ${tokens.colors.onSurface};
-	padding: max(1rem, env(safe-area-inset-top)) 1.5rem
-		max(1.25rem, env(safe-area-inset-bottom));
-	overflow-y: auto;
+	padding: calc(env(safe-area-inset-top, 0px) + 3.25rem) 1.5rem calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
 `;
 
-const Header = styled.header`
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-shrink: 0;
-	max-width: 28rem;
-	width: 100%;
-	margin: 0 auto;
-`;
-
-const LogoGroup = styled.div`
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-`;
-
-const BrandName = styled.span`
-	font-family: ${tokens.typography.fontFamily.headline};
-	font-weight: ${tokens.typography.fontWeight.bold};
-	letter-spacing: 0.04em;
-	color: ${tokens.colors.primary};
-`;
-
-const DeviceBadge = styled.span`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-	padding: 0.25rem 0.625rem;
-	border-radius: ${tokens.borderRadius.circle};
-	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${tokens.colors.outlineVariant};
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
+const Back = styled.button`
+	position: fixed;
+	z-index: 1;
+	top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+	left: calc(0.5rem + var(--window-inset-left, 0px));
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	border: none;
+	border-radius: ${tokens.borderRadius.lg};
+	background: transparent;
 	color: ${tokens.colors.onSurfaceVariant};
+	cursor: pointer;
+
+	&:hover { background: ${tokens.colors.surfaceContainerHigh}; color: ${tokens.colors.onSurface}; }
 `;
 
 const Main = styled.main`
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
 	width: 100%;
-	max-width: 28rem;
-	margin: 0 auto;
-	padding: 1.25rem 0;
-	animation: ${rise} 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
-`;
-
-const ArtRow = styled.div`
-	display: flex;
-	justify-content: flex-start;
-	margin-bottom: 1rem;
-`;
-
-const Art = styled(SetupArt)`
-	max-width: 20rem;
-`;
-
-const Eyebrow = styled.p`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.bold};
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-	color: ${tokens.colors.primary};
+	max-width: 27rem;
+	animation: ${rise} 0.6s ${tokens.animation.easing.enter} 0.06s both;
 `;
 
 const Title = styled.h1`
-	margin-top: 0.375rem;
 	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: clamp(1.625rem, 6.5vw, 2.125rem);
+	font-size: clamp(2rem, 8vw, 2.75rem);
 	font-weight: ${tokens.typography.fontWeight.bold};
-	line-height: 1.12;
+	line-height: 1.08;
+	letter-spacing: -0.03em;
 `;
 
 const Lead = styled.p`
-	margin-top: 0.5rem;
-	font-size: ${tokens.typography.fontSize.base};
-	line-height: ${tokens.typography.lineHeight.relaxed};
+	margin-top: 0.625rem;
+	font-size: ${tokens.typography.fontSize.lg};
 	color: ${tokens.colors.onSurfaceVariant};
 `;
 
-const PresetBar = styled.div`
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.375rem;
-	margin-top: 1.125rem;
-`;
-
-const PresetChip = styled.button<{ $active: boolean }>`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.375rem;
-	min-height: 34px;
-	padding: 0 0.75rem;
-	border-radius: ${tokens.borderRadius.md};
-	border: 1px solid
-		${({ $active }) =>
-			$active ? tokens.colors.primary : tokens.colors.outlineVariant};
-	background: ${({ $active }) =>
-		$active
-			? alpha(tokens.colors.primary, "1c")
-			: tokens.colors.surfaceContainerLow};
-	color: ${({ $active }) =>
-		$active ? tokens.colors.primary : tokens.colors.onSurfaceVariant};
-	font-size: ${tokens.typography.fontSize.xs};
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	cursor: pointer;
-	transition: all ${tokens.transitions.fast};
-
-	&:hover {
-		border-color: ${tokens.colors.primary};
-		color: ${tokens.colors.onSurface};
-	}
-`;
-
-const Card = styled.section`
-	margin-top: 0.75rem;
-	padding: 1rem 1.125rem;
+const Choices = styled.div`
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0.25rem;
+	margin-top: 2rem;
+	padding: 0.25rem;
 	border-radius: ${tokens.borderRadius.xl};
 	background: ${tokens.colors.surfaceContainerLow};
-	border: 1px solid ${alpha(tokens.colors.primary, "45")};
-	min-height: 9.5rem;
 `;
 
-const CardHead = styled.div`
+const Choice = styled.button<{ $active: boolean }>`
+	min-height: 44px;
+	padding: 0 0.25rem;
+	border: none;
+	border-radius: ${tokens.borderRadius.lg};
+	background: ${({ $active }) => ($active ? tokens.colors.surfaceContainerHighest : "transparent")};
+	color: ${({ $active }) => ($active ? tokens.colors.onSurface : tokens.colors.onSurfaceVariant)};
+	font-size: ${tokens.typography.fontSize.base};
+	font-weight: ${tokens.typography.fontWeight.semibold};
+	cursor: pointer;
+	transition: background ${tokens.transitions.fast}, color ${tokens.transitions.fast};
+
+	&:hover { color: ${tokens.colors.onSurface}; }
+`;
+
+/* A fixed height: choosing another use must not move the button below. */
+const Offer = styled.section`
+	display: flex;
+	flex-direction: column;
+	min-height: 11.5rem;
+	margin-top: 1.5rem;
+`;
+
+const OfferHead = styled.div`
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.75rem;
+	gap: 1rem;
 `;
 
 const ModelName = styled.h2`
 	font-family: ${tokens.typography.fontFamily.headline};
-	font-size: ${tokens.typography.fontSize.xl};
+	font-size: ${tokens.typography.fontSize["2xl"]};
 	font-weight: ${tokens.typography.fontWeight.bold};
-`;
-
-const ModelMetaRight = styled.div`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.5rem;
-	flex-shrink: 0;
-`;
-
-const QuantPill = styled.span`
-	font-family: ${tokens.typography.fontFamily.mono};
-	font-size: 0.6875rem;
-	padding: 0.15rem 0.45rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${tokens.colors.surfaceContainerHigh};
-	color: ${tokens.colors.onSurfaceVariant};
+	letter-spacing: -0.02em;
 `;
 
 const ModelSize = styled.span`
 	flex-shrink: 0;
-	font-family: ${tokens.typography.fontFamily.mono};
+	font-size: ${tokens.typography.fontSize.md};
 	font-variant-numeric: tabular-nums;
-	font-size: ${tokens.typography.fontSize.sm};
-	font-weight: ${tokens.typography.fontWeight.semibold};
-	color: ${tokens.colors.primary};
+	color: ${tokens.colors.onSurfaceVariant};
 `;
 
 const ModelText = styled.p`
-	margin-top: 0.375rem;
-	font-size: ${tokens.typography.fontSize.sm};
+	margin-top: 0.5rem;
+	font-size: ${tokens.typography.fontSize.md};
 	line-height: 1.5;
 	color: ${tokens.colors.onSurfaceVariant};
 `;
@@ -275,44 +179,26 @@ const ModelText = styled.p`
 const Meters = styled.div`
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.375rem 1rem;
-	margin-top: 0.625rem;
+	gap: 0.5rem 1.5rem;
+	margin-top: 1rem;
 `;
 
-const FitPill = styled.span`
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	padding: 0.175rem 0.5rem;
-	border-radius: ${tokens.borderRadius.sm};
-	background: ${alpha(tokens.colors.secondary, "1a")};
-	color: ${tokens.colors.secondary};
-	font-size: 0.6875rem;
-	font-weight: ${tokens.typography.fontWeight.semibold};
-`;
-
-const Reason = styled.div`
+const Fit = styled.p<{ $warn: boolean }>`
 	display: flex;
 	align-items: center;
 	gap: 0.375rem;
-	margin-top: 0.75rem;
-	padding-top: 0.625rem;
-	border-top: 1px solid ${tokens.colors.outlineVariant};
-	font-size: ${tokens.typography.fontSize.xs};
-	color: ${tokens.colors.secondary};
-`;
+	margin-top: 1rem;
+	font-size: ${tokens.typography.fontSize.base};
+	font-weight: ${tokens.typography.fontWeight.medium};
+	color: ${({ $warn }) => ($warn ? tokens.colors.error : tokens.colors.onSurface)};
 
-const CardPlaceholder = styled.p`
-	font-size: ${tokens.typography.fontSize.sm};
-	color: ${tokens.colors.onSurfaceVariant};
+	svg { color: ${({ $warn }) => ($warn ? tokens.colors.error : tokens.colors.primary)}; }
 `;
 
 const Primary = styled.button`
-	margin-top: 1rem;
+	margin-top: 1.25rem;
 	width: 100%;
-	min-height: 50px;
+	min-height: 54px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -321,61 +207,29 @@ const Primary = styled.button`
 	border-radius: ${tokens.borderRadius.lg};
 	background: ${tokens.colors.primary};
 	color: ${tokens.colors.onPrimaryFixed};
-	font-family: ${tokens.typography.fontFamily.label};
-	font-size: ${tokens.typography.fontSize.md};
-	font-weight: ${tokens.typography.fontWeight.bold};
+	font-size: ${tokens.typography.fontSize.lg};
+	font-weight: ${tokens.typography.fontWeight.semibold};
 	cursor: pointer;
-	transition:
-		transform ${tokens.transitions.fast},
-		filter ${tokens.transitions.fast};
+	transition: transform ${tokens.transitions.fast}, filter ${tokens.transitions.fast};
 
-	&:hover {
-		filter: brightness(1.06);
-	}
-	&:active {
-		transform: scale(0.98);
-	}
-	&:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-	&:focus-visible {
-		outline: 2px solid ${tokens.colors.onSurface};
-		outline-offset: 2px;
-	}
+	&:hover { filter: brightness(1.06); }
+	&:active { transform: scale(0.98); }
+	&:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
+	&:focus-visible { outline: 2px solid ${tokens.colors.onSurface}; outline-offset: 3px; }
 `;
 
 const Secondary = styled.button`
 	margin-top: 0.375rem;
 	width: 100%;
-	min-height: 42px;
+	min-height: 46px;
 	border: none;
 	background: none;
 	color: ${tokens.colors.onSurfaceVariant};
-	font-size: ${tokens.typography.fontSize.base};
-	font-weight: ${tokens.typography.fontWeight.semibold};
+	font-size: ${tokens.typography.fontSize.md};
+	font-weight: ${tokens.typography.fontWeight.medium};
 	cursor: pointer;
 
-	&:hover {
-		color: ${tokens.colors.onSurface};
-	}
-`;
-
-const Facts = styled.ul`
-	list-style: none;
-	flex-shrink: 0;
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 0.375rem 1.25rem;
-	font-size: ${tokens.typography.fontSize.xs};
-	color: ${tokens.colors.onSurfaceVariant};
-
-	li {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-	}
+	&:hover { color: ${tokens.colors.onSurface}; }
 `;
 
 type CatalogState =
@@ -444,120 +298,67 @@ export function OnboardingScreen() {
 		}
 	};
 
-	const ramGb = nominalRamGb(deviceMemory);
-	const activePreset =
-		USE_CASES.find((u) => u.id === useCase) ?? USE_CASES[0];
-	const sizeLabel = model ? cleanSizeLabel(model.size_label) : "";
 	const fit = model ? modelFit(model, deviceMemory) : "unknown";
-
 	return (
 		<Container data-testid="onboarding-screen" data-tauri-drag-region>
-			<Header>
-				<LogoGroup>
-					<NeurixLogo size={28} />
-					<BrandName>NEURIX</BrandName>
-				</LogoGroup>
-				<DeviceBadge>
-					<Icon name="memory" size={13} color={tokens.colors.primary} />
-					{ramGb ? `${ramGb} GB RAM` : "Local Engine"}
-				</DeviceBadge>
-			</Header>
-
+			<Back type="button" aria-label="Back" onClick={() => navigate("/")}>
+				<Icon name="arrow_back" size={22} />
+			</Back>
 			<Main>
-				<ArtRow>
-					<Art />
-				</ArtRow>
-				<Eyebrow>One step to set up</Eyebrow>
-				<Title>Pick the model that runs on this device</Title>
-				<Lead>
-					Neurix answers with an AI model stored on your device. Choose your
-					focus below. After one download, everything runs offline.
-				</Lead>
+				<Title>Pick your AI</Title>
+				<Lead>Download it once. Use it offline, forever.</Lead>
 
-				<PresetBar role="group" aria-label="Choose a use case">
+				<Choices role="group" aria-label="What will you use it for?">
 					{USE_CASES.map((option) => (
-						<PresetChip
+						<Choice
 							key={option.id}
 							type="button"
 							$active={useCase === option.id}
 							aria-pressed={useCase === option.id}
 							onClick={() => setUseCase(option.id)}
 						>
-							<Icon name={option.icon} size={13} />
 							{option.label}
-						</PresetChip>
+						</Choice>
 					))}
-				</PresetBar>
+				</Choices>
 
-				<Card aria-live="polite" aria-busy={catalogState.kind === "loading"}>
+				<Offer aria-live="polite" aria-busy={catalogState.kind === "loading"}>
 					{model ? (
 						<>
-							<CardHead>
+							<OfferHead>
 								<ModelName>{model.name}</ModelName>
-								<ModelMetaRight>
-									<QuantPill>{model.quantization.split(" ")[0]}</QuantPill>
-									<ModelSize>{sizeLabel}</ModelSize>
-								</ModelMetaRight>
-							</CardHead>
-							<ModelText>{model.description}</ModelText>
+								<ModelSize>{model.size_label}</ModelSize>
+							</OfferHead>
+							<ModelText>{inShort(model.description)}</ModelText>
 							<Meters>
 								<ModelMeters quality={model.quality} speed={model.speed} />
-								<FitPill>
-									<Icon name="check_circle" size={12} />
-									{fit === "tight"
-										? "Tight fit"
-										: ramGb
-											? `Fits ${ramGb} GB comfortably`
-											: `Needs ${model.min_ram_gb} GB RAM`}
-								</FitPill>
 							</Meters>
-							<Reason>
-								<Icon name={activePreset.icon} size={13} />
-								<span>
-									{activePreset.hint}
-									{ramGb ? ` · Matched to your ${ramGb} GB memory` : ""}
-								</span>
-							</Reason>
+							<Fit $warn={fit === "tight" || fit === "too_big"}>
+								<Icon name={fit === "tight" || fit === "too_big" ? "info" : "check_circle"} size={16} />
+								{fit === "good"
+									? "Runs well on this device"
+									: fit === "unknown"
+										? `Needs ${model.min_ram_gb} GB of memory`
+										: "May be slow on this device"}
+							</Fit>
 						</>
-					) : catalogState.kind === "error" ? (
-						<CardPlaceholder>
-							The model list could not be loaded. You can still pick one from
-							the store.
-						</CardPlaceholder>
 					) : (
-						<CardPlaceholder>
-							Checking what this device can run…
-						</CardPlaceholder>
+						<ModelText>
+							{catalogState.kind === "error"
+								? "The list could not be loaded. You can still pick one from the store."
+								: "Finding the best one for this device…"}
+						</ModelText>
 					)}
-				</Card>
+				</Offer>
 
 				<Primary type="button" onClick={start} disabled={!model || starting}>
 					<Icon name="download" size={20} />
-					{model ? `Download · ${sizeLabel}` : "Download"}
+					Download
 				</Primary>
 				<Secondary type="button" onClick={browse}>
-					Choose a different model
+					See all models
 				</Secondary>
 			</Main>
-
-			<Facts>
-				<li>
-					<Icon
-						name="verified_user"
-						size={13}
-						color={tokens.colors.secondary}
-					/>
-					Chats never leave this device
-				</li>
-				<li>
-					<Icon name="cloud_off" size={13} color={tokens.colors.secondary} />
-					Works offline
-				</li>
-				<li>
-					<Icon name="favorite" size={13} color={tokens.colors.secondary} />
-					Free, no account
-				</li>
-			</Facts>
 		</Container>
 	);
 }

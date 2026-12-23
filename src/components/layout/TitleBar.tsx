@@ -222,30 +222,21 @@ const Chip = styled.span<{ $warming: boolean }>`
 
   > span { overflow: hidden; text-overflow: ellipsis; }
 
-  > b {
-    font-family: ${tokens.typography.fontFamily.mono};
-    font-weight: 500;
-    color: ${tokens.colors.secondary};
-  }
 `;
 
 /**
- * A quiet pill showing what the engine is doing: the secondary tone and breathing while a
- * model warms up, an accent dot with its KV precision once it is ready. Hidden
- * when nothing is loaded, and on phones (the chat header says it there).
+ * Speaks up only when there is something to know: a model is getting ready,
+ * or offline mode is on. "Everything is fine" is not news. Hidden on phones
+ * (the chat says it there).
  */
 export function EngineStatusChip() {
 	const { modelStatus, settings } = useAppContext();
-	if (modelStatus.kind === "idle") return null;
 	const warming = modelStatus.kind === "loading";
-	const quant = warming ? undefined : modelStatus.model.kv_cache_quant?.toUpperCase();
-	const airGap = settings?.air_gap === true;
+	if (!warming && settings?.air_gap !== true) return null;
 	return (
 		<Chip $warming={warming} role="status" aria-live="polite" data-tauri-drag-region>
-			<i />
-			<span>{warming ? "Warming up model..." : "Local engine ready"}</span>
-			{quant && <b>{quant}</b>}
-			{airGap && <Icon name="shield" size={11} />}
+			{warming ? <i /> : <Icon name="cloud_off" size={13} />}
+			<span>{warming ? "Getting ready…" : "Offline mode"}</span>
 		</Chip>
 	);
 }

@@ -295,13 +295,13 @@ export function CommandPalette() {
 			{
 				id: "action:air-gap",
 				group: "Actions",
-				label: airGap ? "Turn off Air-Gap mode" : "Turn on Air-Gap mode",
+				label: airGap ? "Turn off offline mode" : "Turn on offline mode",
 				icon: "shield",
 				note: airGap ? "On" : "Off",
 				run: () =>
 					updateSettings({ air_gap: !airGap }).then(
-						(stored) => showToast(stored.air_gap ? "Air-Gap on" : "Air-Gap off", "info"),
-						() => showToast("Couldn't change Air-Gap mode", "error"),
+						(stored) => showToast(stored.air_gap ? "Offline mode on" : "Offline mode off", "info"),
+						() => showToast("Couldn't change offline mode", "error"),
 					),
 			},
 		];

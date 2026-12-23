@@ -32,7 +32,7 @@ const GREETING_MAX = LIMITS.greeting;
  * exercises the persona without bias toward any character type — short
  * enough that it works inside max_tokens budgets as low as 64.
  */
-const TEST_PROMPT = "Say hi and tell me what you're best at, in two short sentences.";
+const TEST_PROMPT = "Say hi and tell me what you do.";
 
 /* ── Prompt example phrases ── Tappable suggestions inserted into the
    personality textarea. Each is a single behaviour rule a small model can
@@ -64,18 +64,20 @@ const ICON_CHOICES = [
 const Page = styled.div`
   max-width: 64rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1.25rem 1rem 0;
+
+  @media (min-width: 900px) { padding: 2rem 2rem 0; }
 `;
 
 const Editor = styled.div`
   display: grid;
   grid-template-areas: "form" "preview" "advanced";
-  gap: 1rem;
+  gap: 1.75rem;
 
   @media (min-width: 1100px) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
     grid-template-areas: "form preview" "advanced preview";
-    gap: 1.5rem;
+    gap: 2.5rem;
   }
 `;
 
@@ -84,7 +86,7 @@ const Form = styled.div`
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1.5rem;
 `;
 
 const Advanced = styled(Form)`
@@ -219,22 +221,14 @@ const HelperRow = styled.div`
   color: ${tokens.colors.onSurfaceVariant};
 `;
 
+/** A count is only worth showing once the space is running out. */
+const nearLimit = (text: string, max: number) => text.length >= max * 0.8;
+
 const Counter = styled.span<{ $over?: boolean; $warn?: boolean }>`
+  margin-left: auto;
   font-family: ${tokens.typography.fontFamily.mono};
   color: ${({ $over, $warn }) =>
 		$over ? tokens.colors.error : $warn ? tokens.colors.tertiary : tokens.colors.onSurfaceVariant};
-`;
-
-const Tip = styled.div`
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  background: ${alpha(tokens.colors.tertiary, "14")};
-  border-radius: ${tokens.borderRadius.md};
-  font-size: ${tokens.typography.fontSize.xs};
-  color: ${tokens.colors.onSurfaceVariant};
-  line-height: ${tokens.typography.lineHeight.relaxed};
 `;
 
 const IconGrid = styled.div`
@@ -359,7 +353,7 @@ const StarterClearBtn = styled.button`
 
   &:hover { background: ${tokens.colors.surfaceContainerHigh}; }
   &:active { transform: scale(0.92); }
-  &:disabled { opacity: 0.3; cursor: not-allowed; }
+  &:disabled { visibility: hidden; }
 `;
 
 const SectionDivider = styled.div`
@@ -378,11 +372,9 @@ const SectionDivider = styled.div`
 
 const SectionLabel = styled.span`
   font-family: ${tokens.typography.fontFamily.label};
-  font-size: ${tokens.typography.fontSize.xs};
+  font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.bold};
   color: ${tokens.colors.onSurfaceVariant};
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 `;
 
 const SliderRow = styled.div`
@@ -590,6 +582,7 @@ const SecondaryBtn = styled.button`
   color: ${tokens.colors.onSurface};
   font-size: ${tokens.typography.fontSize.sm};
   font-weight: ${tokens.typography.fontWeight.semibold};
+  text-decoration: none;
   cursor: pointer;
 
   &:active { transform: scale(0.97); }
@@ -835,6 +828,8 @@ export function CharacterEditPage() {
 	if (isEditing && loaded && !existing) return <Navigate to="/chat" replace />;
 
 	const { name, description, icon, accentColor, prompt, temperature, topP, maxTokens, greeting, starters } = draft;
+	// The filled ones and one empty line to add another.
+	const shownStarters = starters.reduce((last, text, i) => (text ? i : last), -1) + 2;
 	// The stored value, resolved the way chat shows it: the default swatch
 	// follows the theme, and light themes get darker hues.
 	const shownAccent = accentOf({ accent_color: accentColor } as Character);
@@ -908,12 +903,13 @@ export function CharacterEditPage() {
 								onChange={(e) => set("name", e.target.value)}
 								required
 							/>
-							<HelperRow>
-								<span>Shown in the picker.</span>
-								<Counter $over={name.length >= NAME_MAX}>
-									{name.length}/{NAME_MAX}
-								</Counter>
-							</HelperRow>
+							{nearLimit(name, NAME_MAX) && (
+								<HelperRow>
+									<Counter $over={name.length >= NAME_MAX}>
+										{name.length}/{NAME_MAX}
+									</Counter>
+								</HelperRow>
+							)}
 						</Field>
 
 						<Field>
@@ -925,12 +921,13 @@ export function CharacterEditPage() {
 								placeholder="Brief tagline"
 								onChange={(e) => set("description", e.target.value)}
 							/>
-							<HelperRow>
-								<span>One short line under the name.</span>
-								<Counter $over={description.length >= DESC_MAX}>
-									{description.length}/{DESC_MAX}
-								</Counter>
-							</HelperRow>
+							{nearLimit(description, DESC_MAX) && (
+								<HelperRow>
+									<Counter $over={description.length >= DESC_MAX}>
+										{description.length}/{DESC_MAX}
+									</Counter>
+								</HelperRow>
+							)}
 						</Field>
 
 						<Field>
@@ -944,7 +941,7 @@ export function CharacterEditPage() {
 								required
 							/>
 							<HelperRow>
-								<span>Describe tone and style. Short is better.</span>
+								<span>A few plain sentences work best.</span>
 								<Counter
 									$warn={prompt.length > PROMPT_SOFT_CAP && prompt.length < PROMPT_HARD_CAP}
 									$over={prompt.length >= PROMPT_HARD_CAP}
@@ -964,20 +961,31 @@ export function CharacterEditPage() {
 						</Field>
 
 						<Field>
+							<Label>Add a rule</Label>
+							<ExampleChips>
+								{PROMPT_EXAMPLES.map((ex) => (
+									<ExampleChip
+										key={ex.short}
+										type="button"
+										onClick={() => appendToPrompt(ex.full)}
+										title={ex.full}
+										aria-label={`Add rule: ${ex.full}`}
+									>
+										+ {ex.short}
+									</ExampleChip>
+								))}
+							</ExampleChips>
+						</Field>
+
+						<Field>
 							<Label>Conversation starters (optional)</Label>
-							{starters.map((value, idx) => (
+							{starters.slice(0, shownStarters).map((value, idx) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: fixed-length list of slots, never reordered
 								<StarterRow key={idx}>
 									<StarterInput
 										value={value}
 										maxLength={STARTER_MAX}
-										placeholder={
-											idx === 0
-												? "e.g. Help me draft a polite email"
-												: idx === 1
-													? "e.g. Quiz me on what I just learned"
-													: "Optional"
-										}
+										placeholder={idx === 0 ? "e.g. Help me draft a polite email" : "Another one"}
 										onChange={(e) =>
 											set(
 												"starters",
@@ -996,9 +1004,6 @@ export function CharacterEditPage() {
 									</StarterClearBtn>
 								</StarterRow>
 							))}
-							<HelperRow>
-								<span>Shown as tappable chips on a fresh chat.</span>
-							</HelperRow>
 						</Field>
 
 						<Field>
@@ -1010,43 +1015,19 @@ export function CharacterEditPage() {
 								placeholder='e.g. "Hi! What can I help you with?"'
 								onChange={(e) => set("greeting", e.target.value)}
 							/>
-							<HelperRow>
-								<span>Shown at the top of a fresh chat.</span>
-								<Counter $over={greeting.length >= GREETING_MAX}>
-									{greeting.length}/{GREETING_MAX}
-								</Counter>
-							</HelperRow>
+							{nearLimit(greeting, GREETING_MAX) && (
+								<HelperRow>
+									<Counter $over={greeting.length >= GREETING_MAX}>
+										{greeting.length}/{GREETING_MAX}
+									</Counter>
+								</HelperRow>
+							)}
 						</Field>
 
-						<Field>
-							<Label>Add a rule</Label>
-							<ExampleChips>
-								{PROMPT_EXAMPLES.map((ex) => (
-									<ExampleChip
-										key={ex.short}
-										type="button"
-										onClick={() => appendToPrompt(ex.full)}
-										title={ex.full}
-										aria-label={`Add rule: ${ex.full}`}
-									>
-										+ {ex.short}
-									</ExampleChip>
-								))}
-							</ExampleChips>
-						</Field>
-
-						<Tip>
-							<Icon name="lightbulb" size={16} color={tokens.colors.tertiary} />
-							<span>
-								Small models work best with brief, plain-language instructions
-								about tone and style. Long roleplay personas can make replies
-								less accurate.
-							</span>
-						</Tip>
 					</Form>
 					<Aside>
 						<Preview aria-label="Live character card preview">
-							<h2>Live preview</h2>
+							<h2>Preview</h2>
 							<PreviewIdentity>
 								<PreviewIcon $accent={shownAccent}><Icon name={icon} size={24} /></PreviewIcon>
 								<div>
@@ -1058,7 +1039,7 @@ export function CharacterEditPage() {
 						</Preview>
 						<Preview aria-label="Test reply and card sharing">
 							<Field>
-								<Label htmlFor="character-test">Test reply</Label>
+								<Label htmlFor="character-test">Try it</Label>
 								<Input id="character-test" value={testPrompt} maxLength={500}
 									onChange={(event) => setTestPrompt(event.target.value)} />
 								<TestRow>
@@ -1070,7 +1051,7 @@ export function CharacterEditPage() {
 									) : (
 										<TestBtn type="button" onClick={handleTry} disabled={!prompt.trim() || !testPrompt.trim()} $accent={shownAccent}>
 											<Icon name="play_arrow" size={16} color={shownAccent} />
-											Test sample reply
+											Try
 										</TestBtn>
 									)}
 								</TestRow>
@@ -1091,15 +1072,15 @@ export function CharacterEditPage() {
 										if (file) void handleImportCard(file);
 									}} />
 								<SecondaryBtn type="button" disabled={saving} onClick={() => cardInput.current?.click()}>
-									Import Card (.png / .json)
+									Import
 								</SecondaryBtn>
 								{canSave ? (
 									<SecondaryBtn as="a" download="character-card.json"
 										href={`data:application/json;charset=utf-8,${encodeURIComponent(serializeTavernCard(characterFromDraft("")))}`}>
-										Export Card
+										Export
 									</SecondaryBtn>
 								) : (
-									<SecondaryBtn type="button" disabled>Export Card</SecondaryBtn>
+									<SecondaryBtn type="button" disabled>Export</SecondaryBtn>
 								)}
 							</CardActions>
 						</Preview>
@@ -1184,7 +1165,7 @@ export function CharacterEditPage() {
 						Cancel
 					</SecondaryBtn>
 					<PrimaryBtn type="button" onClick={handleSave} disabled={!canSave || saving}>
-						{saving ? "Saving…" : "Save Character"}
+						{saving ? "Saving…" : "Save"}
 					</PrimaryBtn>
 				</Actions>
 			</Page>

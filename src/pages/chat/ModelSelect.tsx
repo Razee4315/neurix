@@ -171,7 +171,7 @@ export function ModelSelect({ disabled = false }: Props) {
 
 	const label = loadingModelId
 		? "Loading…"
-		: (activeModel ?? "Choose a model");
+		: (activeModel ?? "No model");
 
 	return (
 		<Wrap ref={wrapRef}>
