@@ -4,16 +4,15 @@
 const HOUR = 3_600_000
 const ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString()
 
-export const PROMPT = 'How does a glacier move?'
+export const PROMPT = 'I have rice, 3 eggs, an onion and one tomato. What can I make?'
 
 export const REPLY = [
-  'A glacier moves because ice, under enough weight, behaves like a very slow liquid.',
+  'Egg fried rice works well with that:',
   '',
-  '1. **Snow piles up.** Year after year it is pressed into dense ice.',
-  '2. **The ice deforms.** Deep down, its own weight makes the crystals slide past each other.',
-  '3. **The base slips.** Meltwater underneath lets the whole glacier slide over rock.',
-  '',
-  'Most glaciers move a few centimetres to a few metres a day.',
+  '1. **Cook the rice** and let it cool a little.',
+  '2. **Fry the onion** until soft, then add the tomato.',
+  '3. **Push it aside,** scramble the eggs, then mix.',
+  '4. **Add the rice** and fry for 3 to 4 minutes.',
 ].join('\n')
 
 const chat = (id, title, model, character, hours, ...turns) => ({
@@ -28,69 +27,70 @@ const chat = (id, title, model, character, hours, ...turns) => ({
   messages: turns.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content, timestamp: ago(hours) })),
 })
 
-const LLAMA = ['llama-3.2-3b', 'Llama 3.2 3B']
-const PHI = ['phi-3.5-mini', 'Phi-3.5 Mini']
-const QWEN = ['qwen-2.5-1.5b', 'Qwen 2.5 1.5B']
+const QWEN = ['qwen-3.5-2b', 'Qwen 3.5 2B']
+const LFM = ['lfm-2.5-1.2b', 'LFM 2.5 1.2B']
+const SMART = ['qwen-3.5-4b', 'Qwen 3.5 4B']
 
-const glacier = chat('demo-glacier', PROMPT, LLAMA, 'Default', 0.2, PROMPT, REPLY)
+const dinner = chat('demo-dinner', 'Dinner with rice and eggs', QWEN, 'Default', 0.2, PROMPT, REPLY)
 
 const history = [
-  glacier,
+  dinner,
+  chat(
+    'demo-pack',
+    'Packing list for a weekend trip',
+    QWEN,
+    'Friendly',
+    5,
+    'Give me a packing list for a weekend trip.',
+    "Happy to help! Here's a simple list:\n\n- Two changes of clothes\n- Comfortable shoes\n- Chargers and headphones\n- A light jacket",
+  ),
   chat(
     'demo-quiz',
     'Quiz me on the water cycle',
-    LLAMA,
+    QWEN,
     'Tutor',
     21,
     'Quiz me on the water cycle.',
     'Let us take it one step at a time.\n\n**Question 1.** What is it called when water turns from liquid into vapour?',
   ),
   chat(
-    'demo-pack',
-    'Packing list for a three-day trek',
-    LLAMA,
-    'Friendly',
-    27,
-    'Give me a packing list for a three-day trek.',
-    "Happy to help! Here's a simple list:\n\n- A warm layer and a rain shell\n- Two pairs of wool socks\n- Water bottle and a head torch\n- A small first-aid kit",
-  ),
-  chat(
     'demo-csv',
     'Sum a column in a CSV file',
-    PHI,
+    SMART,
     'Concise',
-    52,
+    27,
     'Python: read a CSV and sum the "amount" column.',
     '```python\nimport csv\n\nwith open("data.csv") as f:\n    total = sum(float(row["amount"]) for row in csv.DictReader(f))\n\nprint(total)\n```',
   ),
   chat(
     'demo-mail',
     'Follow-up email about a booking',
-    LLAMA,
+    LFM,
     'Professional',
-    76,
+    52,
     'Draft a polite follow-up email about my booking.',
     'Dear Sir or Madam,\n\nI am writing to confirm my reservation for two nights. Could you please let me know whether it is still held?\n\nKind regards',
   ),
   chat(
     'demo-tea',
-    'Names for a roadside tea stall',
+    'Names for a coffee shop',
     QWEN,
     'Creative',
-    124,
-    'Help me name a roadside tea stall.',
-    'A few to try:\n\n- **Last Signal Chai**\n- **The Switchback**\n- **Kettle & Pass**',
+    76,
+    'Help me name a coffee shop.',
+    'A few to try:\n\n- **Second Cup**\n- **The Corner Pour**\n- **Slow Drip**',
   ),
+  chat('demo-visit', 'Questions for the clinic visit', QWEN, 'Default', 124, 'What should I ask at a clinic visit?', 'Start with what worries you most, then ask what happens next.'),
 ]
 
-/** `conversations`: omit for the full demo history, `'demo'` for the glacier chat alone, or `[]` for none. */
-export function seed({ theme = 'obsidian', installed = [LLAMA[0], PHI[0], QWEN[0]], character = 'preset:default', conversations } = {}) {
-  const list = conversations === 'demo' ? [glacier] : (conversations ?? history)
+/** `conversations`: omit for the full demo history, or `[]` for none. */
+export function seed({ theme = 'obsidian', installed = [QWEN[0], LFM[0], SMART[0]], conversations } = {}) {
+  const list = conversations ?? history
   return {
     settings: {
       wifi_only: true,
       save_history: true,
-      show_speed: true,
+      show_speed: false,
       system_prompt: '',
       temperature: 0.7,
       top_p: 0.9,
@@ -99,7 +99,7 @@ export function seed({ theme = 'obsidian', installed = [LLAMA[0], PHI[0], QWEN[0
       theme,
       onboarding_done: true,
       last_model_id: installed[0] ?? null,
-      active_character_id: character,
+      active_character_id: 'preset:default',
       custom_characters: [],
     },
     conversations: Object.fromEntries(list.map((c) => [c.id, c])),

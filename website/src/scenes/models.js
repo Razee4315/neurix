@@ -1,117 +1,124 @@
-// Models, shown as what they are once downloaded: a solid thing you carry. Eight mineral specimens stand
-// in a line running away from the lens, smallest file first. Scrolling walks along the line. The model
-// you are at is sharp; the ones behind it are small and soft, the ones you have passed drift by large and
-// out of focus. Each stone is a sharp image and a pre-blurred twin, cross-faded.
-import { models as catalogue } from '../app/models.js'
+// The models as one cairn, the stone markers that show the way in the mountains. Bigger download, bigger
+// stone. Say how much memory you have and whatever is too heavy is lifted off onto the scree beside it.
+import { memory, models as catalogue, suggest } from '../app/models.js'
 import meta from '../img-meta.json'
-import { clamp, ease, fade, goTo, lerp, move, scene, span, view } from '../lib/engine.js'
+import { asset, gsap, lerp, near, reduced } from '../lib/engine.js'
+
+const MB = (size) => parseFloat(size) * (size.endsWith('GB') ? 1000 : 1)
+const biggest = Math.sqrt(MB(catalogue.at(-1).size))
+const smallest = Math.sqrt(MB(catalogue[0].size))
+// A hand-stacked pile is never quite straight.
+const LEAN = [0.02, -0.035, 0.03, -0.02, 0.025, -0.015, 0]
+const TILT = [3, -2.5, 2, -1.5, 1.4, -1, 0]
 
 export function models() {
-  const section = document.querySelector('#models')
-  const field = section.querySelector('.stones')
+  const section = document.querySelector('.models')
+  const cairn = section.querySelector('.cairn')
   const card = section.querySelector('.model-card')
-  const slots = Object.fromEntries([...card.querySelectorAll('[data-m]')].map((el) => [el.dataset.m, el]))
-  const index = section.querySelector('.model-index')
-  const pool = section.querySelector('.pool')
-  const last = catalogue.length - 1
+  const slot = Object.fromEntries([...card.querySelectorAll('[data-m]')].map((el) => [el.dataset.m, el]))
+  const options = section.querySelector('.memory-options')
 
   const stones = catalogue.map((model, i) => {
-    const id = `stone-${i + 1}`
-    const sharp = meta[id]
-    const soft = meta[`${id}-soft`]
-    const el = document.createElement('div')
+    const { w, h } = meta[`stone-${i + 1}`]
+    const el = document.createElement('button')
+    el.type = 'button'
     el.className = 'stone'
-    el.style.zIndex = 20 - i // a stone you have passed is nearer than the one you are looking at
-    // The soft twin is half resolution and carries the blur's spill around it; both are centred on the same point.
     el.innerHTML =
-      `<img class="s-soft" data-src="/img/${id}-soft.webp" alt="" width="${soft.w}" height="${soft.h}" style="width:${soft.w * 2}px;height:${soft.h * 2}px;margin:${-soft.h}px 0 0 ${-soft.w}px">` +
-      `<img class="s-sharp" data-src="/img/${id}.webp" alt="" width="${sharp.w}" height="${sharp.h}" style="margin:${-sharp.h / 2}px 0 0 ${-sharp.w / 2}px">`
-    field.append(el)
-    // Bigger file, bigger stone.
-    const weight = lerp(0.56, 1, Math.sqrt((model.mb - catalogue[0].mb) / (catalogue[last].mb - catalogue[0].mb)))
-    return { el, sharp: el.lastChild, soft: el.firstChild, size: Math.max(sharp.w, sharp.h), weight, phase: i * 1.7 }
+      `<img src="${asset(`img/stone-${i + 1}.webp`)}" alt="" width="${w}" height="${h}" loading="lazy" decoding="async">` +
+      `<img class="lit" src="${asset(`img/stone-${i + 1}-clay.webp`)}" alt="" width="${w}" height="${h}" loading="lazy" decoding="async">` +
+      `<span class="stone-name">${model.name}</span>`
+    el.addEventListener('click', () => pick(i))
+    cairn.append(el)
+    return { el, model, ratio: h / w, weight: lerp(0.4, 1, (Math.sqrt(MB(model.size)) - smallest) / (biggest - smallest)), at: null }
   })
 
-  catalogue.forEach((model, i) => {
-    const li = document.createElement('li')
-    li.innerHTML = `<button type="button" aria-label="${model.name}, ${model.size}">${model.name}</button>`
-    li.firstChild.addEventListener('click', () => goTo(top + (i / last) * travel + 2, { duration: 1.4 }))
-    index.append(li)
+  let ram = 8
+  let picked = -1
+
+  memory.forEach((gb) => {
+    const id = `ram-${gb}`
+    options.insertAdjacentHTML('beforeend', `<input type="radio" name="ram" id="${id}" value="${gb}"${gb === ram ? ' checked' : ''}><label for="${id}">${gb}${gb === 16 ? '+' : ''} GB</label>`)
   })
-  const rows = [...index.children]
+  options.addEventListener('change', (e) => {
+    ram = +e.target.value
+    pick(catalogue.indexOf(suggest(ram)))
+    settle(true)
+  })
 
-  let top = 0
-  let travel = 1
-  let shown = -1
-  let swap = 0
-
-  function show(i) {
-    if (i === shown) return
-    const first = shown < 0
-    shown = i
-    rows.forEach((row, n) => row.classList.toggle('is-active', n === i))
-    const write = () => {
-      const model = catalogue[i]
-      slots.maker.textContent = model.maker
-      slots.name.textContent = model.name
-      slots.meta.textContent = `${model.params} parameters · about ${model.size}`
-      slots.for.textContent = model.best.join(' · ')
-      card.classList.remove('is-swapping')
-    }
-    clearTimeout(swap)
-    if (first) return write()
-    card.classList.add('is-swapping')
-    swap = setTimeout(write, 240)
+  function pick(i) {
+    picked = i
+    const m = catalogue[i]
+    const fits = m.ram <= ram
+    const best = suggest(ram) === m
+    slot.pick.textContent = !fits ? `Too heavy for ${ram} GB` : best ? 'Our pick' : 'Fits'
+    slot.name.textContent = m.name
+    slot.line.textContent = m.line
+    slot.size.textContent = m.size
+    slot.ram.textContent = `${m.ram} GB+`
+    card.classList.toggle('is-heavy', !fits)
+    stones.forEach((s, n) => {
+      s.el.classList.toggle('is-picked', n === i)
+      s.el.setAttribute('aria-pressed', n === i)
+      const ok = s.model.ram <= ram
+      s.el.setAttribute('aria-label', `${s.model.name}, ${s.model.size}. ${ok ? 'Fits' : `Needs ${s.model.ram} GB`}`)
+    })
   }
-  show(0)
 
-  scene(section, ({ p }) => {
-    const rect = section.getBoundingClientRect()
-    top = rect.top + view.y
-    travel = Math.max(1, rect.height - view.h)
-
-    // Position along the line. Each model holds for a moment before the walk continues.
-    const raw = p * last
-    const at = Math.floor(raw) + ease.inOut(span(raw - Math.floor(raw), 0.22, 0.78))
-    show(clamp(Math.round(raw), 0, last))
-
-    const fw = field.clientWidth
-    const fh = field.clientHeight
-    const unit = Math.min(fw * 0.62, fh * 0.68)
-    const { px, py, t, motion: m } = view
-    const narrow = view.w <= 760
-    // The light rests behind the stone in focus and leans toward the pointer.
-    move(pool, (narrow ? 0 : view.w * 0.1) + px * view.w * 0.16 * m, py * view.h * 0.16 * m)
-
-    for (let i = 0; i <= last; i++) {
+  /** Works out where every stone rests, and carries it there. */
+  function settle(animate) {
+    const W = cairn.clientWidth
+    const H = cairn.clientHeight - 14 // the ground line
+    if (!W || !H) return
+    const narrow = W < 620
+    const total = stones.reduce((n, s) => n + s.ratio * s.weight, 0) * 0.93
+    const unit = Math.min(W * (narrow ? 0.64 : 0.57), (H * 0.97) / total)
+    const piles = [
+      { x: W * (narrow ? 0.38 : 0.43), y: H, k: 1 },
+      { x: W * 0.86, y: H, k: narrow ? 0.4 : 0.46 },
+    ]
+    // Build from the ground up: heaviest first.
+    for (let i = stones.length - 1; i >= 0; i--) {
       const s = stones[i]
-      const d = i - at // 0 in focus, positive further away, negative already passed
-      const visible = d > -1.5 && d < 3.2
-      if (!visible) {
-        fade(s.sharp, 0)
-        fade(s.soft, 0)
-        continue
+      const fits = s.model.ram <= ram
+      const pile = piles[fits ? 0 : 1]
+      const w = unit * s.weight
+      const h = w * s.ratio
+      const to = { x: pile.x + LEAN[i] * unit - w / 2, y: pile.y - h / 2 - (h * pile.k) / 2, r: fits ? TILT[i] : TILT[i] * 2.4, k: pile.k }
+      pile.y -= h * pile.k * 0.93
+      s.el.style.width = `${w}px`
+      s.el.style.height = `${h}px`
+      s.el.style.zIndex = i
+      s.el.classList.toggle('is-off', !fits)
+      const moved = s.at && (Math.abs(s.at.x - to.x) > 1 || Math.abs(s.at.y - to.y) > 1)
+      if (!animate || reduced || !s.at) gsap.set(s.el, { x: to.x, y: to.y, rotation: to.r, scale: to.k })
+      else if (moved) {
+        gsap.killTweensOf(s.el)
+        const across = Math.abs(s.at.x - to.x) > unit * 0.3
+        const delay = (stones.length - 1 - i) * 0.055
+        if (across) {
+          // Lifted clear, carried over, set down.
+          gsap.timeline({ delay })
+            .to(s.el, { y: Math.min(s.at.y, to.y) - unit * 0.16, duration: 0.42, ease: 'power2.out' })
+            .to(s.el, { x: to.x, scale: to.k, rotation: to.r * 2.5, duration: 0.62, ease: 'power2.inOut' }, 0.12)
+            .to(s.el, { y: to.y, duration: 0.4, ease: 'power3.in' }, 0.5)
+            .to(s.el, { rotation: to.r, duration: 0.25, ease: 'power2.out' }, 0.9)
+        } else gsap.to(s.el, { x: to.x, y: to.y, scale: to.k, rotation: to.r, duration: 0.55, delay: delay + 0.12, ease: 'power3.in' })
       }
-      const near = Math.max(0, -d)
-      const far = Math.max(0, d)
-      const depth = 1 / (1 + far * 0.95) + near * 1.15 // apparent size from distance
-      // Waiting stones recede up and to the right. A passed stone sinks out under the frame, never across the words.
-      const x = (far ? Math.pow(far, 0.85) * 0.17 : near * 0.1) * fw
-      const y = (far ? -Math.pow(far, 0.9) * 0.15 : Math.pow(near, 1.15) * 1.02) * fh
-      const parallax = 0.25 + near * 1.6 - Math.min(far, 2) * 0.09
-      const scale = (unit / s.size) * s.weight * depth
-      move(
-        s.el,
-        x - px * parallax * view.w * 0.03 * m,
-        y - py * parallax * view.h * 0.03 * m + Math.sin(t * 0.5 + s.phase) * 7 * m,
-        scale,
-        Math.sin(t * 0.27 + s.phase) * 1.2 * m - near * 5 * m,
-      )
-      const blur = clamp(Math.abs(d) * 1.7)
-      // On a narrow screen the model card sits under the stones, so a passed stone is gone before it gets there.
-      const present = (1 - (narrow ? span(near, 0.25, 0.7) : span(near, 0.7, 1.2))) * (1 - span(far, 2.2, 3)) * lerp(1, 0.6, clamp(far - 0.4))
-      fade(s.sharp, (1 - blur * blur) * present)
-      fade(s.soft, clamp(blur * 1.5) * present)
+      s.at = to
     }
-  })
+  }
+
+  pick(catalogue.indexOf(suggest(ram)))
+  settle(false)
+  new ResizeObserver(() => settle(false)).observe(cairn)
+
+  // The first time it is seen, the cairn is built stone by stone.
+  if (reduced) return
+  gsap.set(stones.map((s) => s.el), { autoAlpha: 0 })
+  near(cairn, () => {
+    stones.forEach((s, i) => {
+      gsap.set(s.el, { autoAlpha: 1, delay: (stones.length - 1 - i) * 0.1 })
+      gsap.from(s.el, { y: s.at.y - cairn.clientHeight * 0.45, rotation: s.at.r * 5, duration: 0.6, delay: (stones.length - 1 - i) * 0.1, ease: 'power3.in' })
+    })
+  }, '0px 0px -30% 0px')
 }

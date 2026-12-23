@@ -1,5 +1,5 @@
-// Copies the app's ten theme definitions (names, taglines and colour roles) into src/app/themes.json,
-// so the live phone on the site is coloured by exactly the values the app uses. Read-only on the app.
+// Copies the app's theme definitions (names, taglines and colour roles) into src/app/themes.json,
+// so the themes section is inked with exactly the values the app uses. Read-only on the app.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,6 @@ const themes = [...list.matchAll(/id: "([^"]+)",\s*name: "([^"]+)",\s*tagline: "
   }),
 )
 
-if (themes.length !== 10 || themes.some((t) => Object.keys(t.colors).length !== 24)) throw new Error('theme file did not parse as expected')
+if (themes.length < 2 || themes.length !== (list.match(/^\t\tid: "/gm) ?? []).length || themes.some((t) => Object.keys(t.colors).length !== 24)) throw new Error('theme file did not parse as expected')
 writeFileSync(join(root, 'src', 'app', 'themes.json'), JSON.stringify(themes, null, 1))
 console.log(themes.map((t) => t.name).join(', '))

@@ -1,58 +1,43 @@
-import { lazyImages, lerp, move, reveals, scene, start, view } from './lib/engine.js'
-import { setOffline } from './lib/signal.js'
-import { climb } from './scenes/climb.js'
+import { risingTitles, scene, start, view } from './lib/engine.js'
+import { anywhere } from './scenes/anywhere.js'
+import { app } from './scenes/app.js'
+import { download } from './scenes/download.js'
+import { hero } from './scenes/hero.js'
+import { inside } from './scenes/inside.js'
 import { models } from './scenes/models.js'
-import { privacy } from './scenes/private.js'
-import { rest } from './scenes/rest.js'
-import { yours } from './scenes/yours.js'
 
-climb()
+hero()
+anywhere()
+inside()
 models()
-privacy()
-yours()
-rest()
+app()
+download()
 
-// The two closing photographs drift a little against the scroll and the pointer, like everything else.
-for (const plate of document.querySelectorAll('.origin-plate, .download-plate')) {
-  scene(plate.parentElement, ({ v }) => {
-    const m = view.motion
-    move(plate, -view.px * view.w * 0.007 * m, lerp(-0.04, 0.04, v) * view.h * m - view.py * view.h * 0.005 * m, 1)
-  })
-}
-
-/* The nav steps aside while you read down the page and comes back as soon as you head up. It stays put
-   through the climb, where its signal meter is part of the story. */
+/* The nav takes the colour of whatever it is over, and steps aside while you read down the page. */
 const nav = document.querySelector('.nav')
-const hero = document.querySelector('#climb')
+const grounds = [...document.querySelectorAll('main section, .foot')]
 let lastY = 0
 scene(document.body, () => {
   const y = view.y
-  const pastHero = y > hero.offsetTop + hero.offsetHeight - view.h * 0.5
-  if (!pastHero) nav.classList.remove('is-away')
-  else if (y > lastY + 4) nav.classList.add('is-away')
-  else if (y < lastY - 4) nav.classList.remove('is-away')
+  const under = grounds.findLast((el) => el.getBoundingClientRect().top <= 40)
+  const ground = under?.dataset.ground ?? 'dark'
+  if (nav.dataset.ground !== ground) nav.dataset.ground = ground
+  if (y < view.h * 0.6 || y < lastY - 3) nav.classList.remove('is-away')
+  else if (y > lastY + 3) nav.classList.add('is-away')
+  nav.classList.toggle('is-top', y < view.h * 0.6)
   lastY = y
 })
 
-lazyImages()
-reveals()
+risingTitles()
 start()
 
 /* If the visitor's own connection drops, say the one thing worth saying. */
 const toast = document.querySelector('.toast')
 let hide = 0
-function say(text) {
-  toast.textContent = text
+addEventListener('offline', () => {
+  toast.textContent = 'You just went offline. Neurix would still be answering.'
   toast.classList.add('is-on')
   clearTimeout(hide)
   hide = setTimeout(() => toast.classList.remove('is-on'), 6000)
-}
-addEventListener('offline', () => {
-  setOffline(true)
-  say('You just went offline. Neurix would still be answering.')
 })
-addEventListener('online', () => {
-  setOffline(false)
-  toast.classList.remove('is-on')
-})
-if (!navigator.onLine) setOffline(true)
+addEventListener('online', () => toast.classList.remove('is-on'))

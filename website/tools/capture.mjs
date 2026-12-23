@@ -1,17 +1,17 @@
 // Captures the real Neurix interface for the site. Needs the app's own dev server running on :1420
 // (`npm run dev` in the app folder), which serves the UI against its in-memory mock backend.
 //
-//   node tools/capture.mjs            screenshots + live snapshot
-//   node tools/capture.mjs shots      screenshots only
-//   node tools/capture.mjs snapshot   live snapshot only
+//   node tools/capture.mjs            both outputs
+//   node tools/capture.mjs shots      six screens in each of the app's themes, on a desktop and on a phone
+//   node tools/capture.mjs snapshot   the phone's chat screen, as live HTML and CSS
 //
-// Two outputs:
-//   captures/*.png            real screenshots, 390x844 at 3x (and one desktop window)
-//   src/app/snapshot.json     the chat screen's real rendered HTML and CSS, so the site can show it
-//                             live (streaming text, theme and character changes) instead of as a picture
+//   captures/<screen>-<theme>.png     real screenshots, 1280x800 at 1.5x
+//   captures/<screen>-<theme>-m.png   the same screens on a phone, 390x844 at 2x
+//   src/app/snapshot.json           the chat screen's rendered HTML, thinking and answered, plus its CSS, so the site
+//                                   can stream a reply in it instead of showing a picture
 //
 // All data on screen is the demo data in tools/seed.mjs. Nothing here reads real user data.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
@@ -22,23 +22,29 @@ const SHOTS = join(root, 'captures')
 const APP = 'http://localhost:1420/'
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const want = process.argv[2] ?? 'all'
+const themes = JSON.parse(readFileSync(join(root, 'src', 'app', 'themes.json'), 'utf8')).map((t) => t.id)
 mkdirSync(SHOTS, { recursive: true })
-mkdirSync(join(root, 'src', 'app'), { recursive: true })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--hide-scrollbars'] })
 
+/** A page with its own storage, past the splash screen, on an empty chat. */
 async function open(state, viewport) {
-  const page = await browser.newPage()
+  const context = await browser.createBrowserContext()
+  const page = await context.newPage()
+  // As Android, the app leaves out the room it keeps for a desktop window's buttons.
+  if (viewport.isMobile) await page.setUserAgent('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36')
   await page.setViewport(viewport)
   await page.goto(APP, { waitUntil: 'networkidle0' })
   await page.evaluate((s) => {
     localStorage.clear()
     localStorage.setItem('neurix.mock', JSON.stringify(s))
+    localStorage.setItem('neurix.theme', s.settings.theme)
     localStorage.setItem('neurix.coach.subtitle.v2', 'seen') // the one-time tip would cover the chat
   }, state)
   await page.goto(APP, { waitUntil: 'networkidle0' })
-  await sleep(2400) // splash loads the last model, then routes to chat
+  await page.waitForSelector('textarea', { timeout: 20_000 })
+  await sleep(1200)
   return page
 }
 
@@ -47,110 +53,45 @@ const go = async (page, hash, wait = 1100) => {
   await sleep(wait)
 }
 
-// Clicks the first button whose text or label matches (or the last one: dialogs render after the page).
-const press = async (page, pattern, last = false) => {
-  const found = await page.evaluate(
-    (src, fromEnd) => {
-      const re = new RegExp(src, 'i')
-      const all = [...document.querySelectorAll('button')]
-      const el = (fromEnd ? all.reverse() : all).find((b) => re.test(b.textContent.trim()) || re.test(b.getAttribute('aria-label') ?? ''))
-      el?.click()
-      return Boolean(el)
-    },
-    pattern,
-    last,
-  )
+/** Clicks the first button or link whose text or label matches. */
+const press = async (page, pattern) => {
+  const found = await page.evaluate((src) => {
+    const re = new RegExp(src, 'i')
+    const el = [...document.querySelectorAll('button, a, [role="button"]')].find(
+      (b) => re.test(b.textContent.trim()) || re.test(b.getAttribute('aria-label') ?? ''),
+    )
+    el?.click()
+    return Boolean(el)
+  }, pattern)
   if (!found) throw new Error(`no button matches /${pattern}/`)
 }
 
-const PHONE = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
+/* ── Screens ──────────────────────────────────────────────────────────── */
 
-/* ── Screenshots ──────────────────────────────────────────────────────── */
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 
-if (want === 'all' || want === 'shots') {
-  const page = await open(seed(), PHONE)
-  const shot = async (name) => {
-    await page.screenshot({ path: join(SHOTS, `${name}.png`) })
-    console.log('shot', name)
-  }
-
-  await go(page, '#/chat/history')
-  await press(page, '^How does a glacier')
-  await sleep(1200)
+async function shots(theme, phone) {
+  const page = await open(seed({ theme }), phone ? PHONE : { width: 1280, height: 800, deviceScaleFactor: 1.5 })
+  const shot = (name) => page.screenshot({ path: join(SHOTS, `${name}-${theme}${phone ? '-m' : ''}.png`) })
+  if (phone) await go(page, '#/chat/history')
+  await press(page, 'Dinner with rice')
+  await sleep(1000)
   await shot('chat')
-
-  await press(page, '^Character:')
-  await sleep(900)
-  await shot('picker')
-  await press(page, '^Close')
-  await sleep(500)
-
-  await go(page, '#/chat/history')
-  await shot('history')
-  await page.type('input', 'glacier')
-  await sleep(1000)
-  await shot('search')
-
-  await go(page, '#/store')
-  await shot('store')
-  await go(page, '#/models')
-  await shot('models')
-  await go(page, '#/settings')
-  await shot('settings')
-  // Further down the same page: text size, downloads, and "Your data" (backup and restore).
-  await page.evaluate(() => {
-    const scroller = [...document.querySelectorAll('main, div')].find((el) => el.scrollHeight > el.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(el).overflowY))
-    const heading = [...scroller.querySelectorAll('*')].find((el) => el.children.length === 0 && /^your data$/i.test(el.textContent.trim()))
-    scroller.scrollTop += heading.getBoundingClientRect().top - 150
-  })
-  await sleep(500)
-  await shot('backup')
-  await go(page, '#/character/new')
-  await shot('character')
-
-  await go(page, '#/store')
-  await press(page, 'Llama 3.2 1B')
-  await sleep(1000)
-  await shot('detail')
-  await press(page, '^Download Llama')
-  await sleep(500)
-  await press(page, '^Download$', true)
-  await sleep(2700) // the mock download takes about six seconds; this lands near 40%
-  await shot('downloading')
-  await page.close()
-
-  // First launch, before any model is installed.
-  const fresh = await open({ ...seed({ installed: [], conversations: [] }), settings: { ...seed().settings, onboarding_done: false, last_model_id: null } }, PHONE)
-  await sleep(600)
-  await fresh.screenshot({ path: join(SHOTS, 'splash.png') })
-  console.log('shot splash')
-  await fresh.close()
-
-  // The same app in a desktop window.
-  const desk = await open(seed(), { width: 1180, height: 740, deviceScaleFactor: 2 })
-  await go(desk, '#/chat/history')
-  await press(desk, '^How does a glacier')
-  await sleep(1200)
-  await desk.screenshot({ path: join(SHOTS, 'desktop.png') })
-  console.log('shot desktop')
-  await desk.close()
+  for (const [name, hash] of [
+    ['friends', '#/friend/new'],
+    ['connectors', '#/connectors'],
+    ['store', '#/store'],
+    ['history', '#/chat/history'],
+    ['settings', '#/settings'],
+  ]) {
+    await go(page, hash)
+    await shot(name)
+  }
+  console.log('shots', theme, phone ? 'phone' : 'desktop')
+  await page.browserContext().close()
 }
 
-/* ── Live snapshot of the chat screen ─────────────────────────────────── */
-
-// Marks the parts of the chat screen the site swaps between states, then returns their markup.
-const readRegions = (page) =>
-  page.evaluate(() => {
-    const box = document.querySelector('textarea')
-    const row = box.parentElement
-    const messages = row.parentElement.parentElement.firstElementChild
-    const pill = document.querySelector('header button[aria-label^="Character"]')
-    const actions = document.querySelector('header button[aria-label="New chat"]').parentElement
-    const tag = { pill, actions, messages, row }
-    for (const [name, el] of Object.entries(tag)) el.dataset.r = name
-    box.removeAttribute('style') // the auto-grow height belongs to this capture's layout
-    return { ...Object.fromEntries(Object.entries(tag).map(([name, el]) => [name, el.innerHTML])), shell: document.querySelector('.app-container').outerHTML }
-  })
+/* ── The phone's chat screen, live ────────────────────────────────────── */
 
 // The page's stylesheets, resolved for a 390px touch screen and rewritten to live inside a shadow root:
 // media queries are evaluated now (the site's own viewport must not affect the phone), rem and viewport
@@ -170,7 +111,7 @@ const readStyles = (page) =>
           const sel = rule.selectorText
           if (/(^|,)\s*(html|#root)\s*(,|$)/.test(sel) && !/body/.test(sel)) continue
           if (/(^|,)\s*(html|body|#root)\s*(,|$)/.test(sel)) {
-            const keep = [...rule.style].filter((p) => !/^(height|width|overflow|margin|padding)/.test(p))
+            const keep = [...rule.style].filter((p) => !/^(height|width|overflow|margin|padding|position|inset)/.test(p))
             out.push(`.screen { ${keep.map((p) => `${p}: ${rule.style.getPropertyValue(p)};`).join(' ')} }`)
             continue
           }
@@ -182,58 +123,60 @@ const readStyles = (page) =>
     return out
   })
 
-if (want === 'all' || want === 'snapshot') {
-  const characters = ['default', 'friendly', 'professional', 'concise', 'tutor', 'creative']
+async function snapshot() {
   const states = {}
   // styled-components adds a component's rules the first time it renders, so rules are collected from every state.
   const rules = new Set()
-  const collect = async (page) => (await readStyles(page)).forEach((rule) => rules.add(rule))
-  let shell = ''
-
-  // Each built-in character's empty chat: greeting, description and starters come from the app.
-  for (const slug of characters) {
-    const page = await open(seed({ conversations: [], character: `preset:${slug}` }), PHONE)
-    const { shell: html, ...regions } = await readRegions(page)
-    states[`new:${slug}`] = regions
-    if (slug === 'default') {
-      shell = html
-      // Type the demo question: the send button changes state.
-      await page.type('textarea', PROMPT)
-      await sleep(300)
-      states.typed = { row: (await readRegions(page)).row }
-      // Send it and catch the screen while the model is "thinking" (the mock waits 300ms before its first word).
-      await page.evaluate(() => (window.__neurixMock.tokenDelayMs = 60_000))
-      await press(page, '^Send message')
-      await sleep(170)
-      const { shell: _s, ...thinking } = await readRegions(page)
-      states.thinking = thinking
-    }
-    await collect(page)
-    await page.close()
-    console.log('snapshot', slug)
+  const read = async (page, name) => {
+    states[name] = await page.evaluate(() => {
+      const root = document.querySelector('.app-container') ?? document.querySelector('#root').firstElementChild
+      for (const box of root.querySelectorAll('textarea')) box.textContent = box.value
+      const copy = root.cloneNode(true)
+      copy.querySelector('aside')?.remove() // the desktop sidebar, hidden on a phone
+      return copy.outerHTML
+    })
+    for (const rule of await readStyles(page)) rules.add(rule)
   }
 
-  // The finished conversation, opened from history.
-  const page = await open(seed({ conversations: 'demo' }), PHONE)
-  await go(page, '#/chat/history')
-  await press(page, '^How does a glacier')
-  await sleep(1200)
-  const { shell: _s, ...done } = await readRegions(page)
-  states.done = done
-  await collect(page)
-  await page.close()
-  console.log('snapshot done')
+  const page = await open(seed({ conversations: [] }), PHONE)
+  const vars = await page.evaluate(() => document.documentElement.style.cssText)
+  await read(page, 'new')
+  await page.type('textarea', PROMPT)
+  await sleep(300)
+  await read(page, 'typed')
+  await page.evaluate(() => {
+    window.__neurixMock.promptDelayMs = 60_000 // hold it at "thinking"
+    window.__neurixMock.tokenDelayMs = 60_000
+  })
+  await press(page, '^Send message')
+  await sleep(700)
+  await read(page, 'thinking')
+  await page.browserContext().close()
 
-  const css = [...rules]
+  const done = await open(seed(), PHONE)
+  await go(done, '#/chat/history')
+  await press(done, 'Dinner with rice')
+  await sleep(1200)
+  await read(done, 'done')
+  if (want === 'snapshot') await done.screenshot({ path: join(SHOTS, 'phone-done.png') })
+  await done.browserContext().close()
+
+  // Only seen for their styles.
+  delete states.new
+  delete states.typed
+
+  const css = [`:host { ${vars} }`, ...rules]
     .join('\n')
     .replace(/:root/g, ':host')
     .replace(/(\d*\.?\d+)rem/g, (_, n) => `${+(n * 16).toFixed(3)}px`)
     .replace(/100d?vh/g, '100%')
     .replace(/100vw/g, '390px')
     .replace(/env\(safe-area-inset-[a-z]+(?:,\s*([^)]+))?\)/g, (_, fallback) => fallback ?? '0px')
-  const json = JSON.stringify({ css, shell, states })
+  const json = JSON.stringify({ css, states })
   writeFileSync(join(root, 'src', 'app', 'snapshot.json'), json)
   console.log(`snapshot.json  ${(json.length / 1024).toFixed(0)} KB`)
 }
 
+if (want !== 'shots') await snapshot()
+if (want !== 'snapshot') for (const phone of [false, true]) await Promise.all(themes.map((t) => shots(t, phone)))
 await browser.close()

@@ -1,326 +1,324 @@
 {
- "camp-1": {
-  "w": 1672,
-  "h": 941
+ "app-chat-deodar": {
+  "w": 1600,
+  "h": 1000
  },
- "camp-1-m": {
-  "w": 960,
-  "h": 540
- },
- "camp-2": {
-  "w": 1672,
-  "h": 941
- },
- "camp-2-m": {
-  "w": 960,
-  "h": 540
- },
- "cloudsea": {
-  "w": 1672,
-  "h": 941
- },
- "cloudsea-m": {
-  "w": 960,
-  "h": 540
- },
- "dawn": {
-  "w": 1672,
-  "h": 941
- },
- "dawn-m": {
-  "w": 960,
-  "h": 540
- },
- "grain": {
-  "w": 160,
-  "h": 160
- },
- "grass-soft": {
-  "w": 597,
-  "h": 408
- },
- "kit-carabiner": {
-  "w": 382,
-  "h": 560
- },
- "kit-carabiner-soft": {
-  "w": 233,
-  "h": 322
- },
- "kit-compass": {
-  "w": 446,
-  "h": 560
- },
- "kit-compass-soft": {
-  "w": 265,
-  "h": 322
- },
- "kit-lantern": {
-  "w": 328,
-  "h": 560
- },
- "kit-lantern-soft": {
-  "w": 206,
-  "h": 322
- },
- "kit-mug": {
-  "w": 560,
-  "h": 499
- },
- "kit-mug-soft": {
-  "w": 321,
-  "h": 291
- },
- "kit-notebook": {
-  "w": 487,
-  "h": 560
- },
- "kit-notebook-soft": {
-  "w": 285,
-  "h": 321
- },
- "kit-padlock": {
-  "w": 405,
-  "h": 560
- },
- "kit-padlock-soft": {
-  "w": 244,
-  "h": 321
- },
- "lights": {
-  "w": 900,
-  "h": 507
- },
- "mist-1": {
-  "w": 900,
-  "h": 506
- },
- "mist-2": {
-  "w": 900,
-  "h": 600
- },
- "mist-3": {
-  "w": 900,
-  "h": 507
- },
- "mist-4": {
-  "w": 900,
-  "h": 613
- },
- "ridge-soft": {
-  "w": 598,
-  "h": 312
- },
- "road": {
-  "w": 1536,
-  "h": 1024
- },
- "road-m": {
-  "w": 960,
-  "h": 640
- },
- "shot-backup": {
+ "app-chat-deodar-m": {
   "w": 780,
   "h": 1688
  },
- "shot-backup-soft": {
-  "w": 390,
-  "h": 844
+ "app-chat-obsidian": {
+  "w": 1600,
+  "h": 1000
  },
- "shot-character": {
+ "app-chat-obsidian-m": {
   "w": 780,
   "h": 1688
  },
- "shot-character-soft": {
-  "w": 390,
-  "h": 844
+ "app-chat-paper": {
+  "w": 1600,
+  "h": 1000
  },
- "shot-models": {
+ "app-chat-paper-m": {
   "w": 780,
   "h": 1688
  },
- "shot-models-soft": {
-  "w": 390,
-  "h": 844
+ "app-chat-phosphor": {
+  "w": 1600,
+  "h": 1000
  },
- "shot-picker": {
+ "app-chat-phosphor-m": {
   "w": 780,
   "h": 1688
  },
- "shot-picker-soft": {
-  "w": 390,
-  "h": 844
+ "app-connectors-deodar": {
+  "w": 1600,
+  "h": 1000
  },
- "shot-search": {
+ "app-connectors-deodar-m": {
   "w": 780,
   "h": 1688
  },
- "shot-search-soft": {
-  "w": 390,
-  "h": 844
+ "app-connectors-obsidian": {
+  "w": 1600,
+  "h": 1000
  },
- "shot-store": {
+ "app-connectors-obsidian-m": {
   "w": 780,
   "h": 1688
  },
- "shot-store-soft": {
-  "w": 390,
-  "h": 844
+ "app-connectors-paper": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-connectors-paper-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-connectors-phosphor": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-connectors-phosphor-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-friends-deodar": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-friends-deodar-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-friends-obsidian": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-friends-obsidian-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-friends-paper": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-friends-paper-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-friends-phosphor": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-friends-phosphor-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-history-deodar": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-history-deodar-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-history-obsidian": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-history-obsidian-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-history-paper": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-history-paper-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-history-phosphor": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-history-phosphor-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-settings-deodar": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-settings-deodar-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-settings-obsidian": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-settings-obsidian-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-settings-paper": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-settings-paper-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-settings-phosphor": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-settings-phosphor-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-store-deodar": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-store-deodar-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-store-obsidian": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-store-obsidian-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-store-paper": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-store-paper-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "app-store-phosphor": {
+  "w": 1600,
+  "h": 1000
+ },
+ "app-store-phosphor-m": {
+  "w": 780,
+  "h": 1688
+ },
+ "city": {
+  "w": 2093,
+  "h": 474
+ },
+ "clouds": {
+  "w": 2172,
+  "h": 636
+ },
+ "clouds-m": {
+  "w": 1280,
+  "h": 375
+ },
+ "desk": {
+  "w": 1300,
+  "h": 858,
+  "screen": [
+   0.3509,
+   0.1427,
+   0.2741,
+   0.2557
+  ]
+ },
+ "far": {
+  "w": 2172,
+  "h": 704
+ },
+ "far-m": {
+  "w": 1280,
+  "h": 415
+ },
+ "mid": {
+  "w": 2172,
+  "h": 609
+ },
+ "mid-m": {
+  "w": 1280,
+  "h": 359
+ },
+ "near": {
+  "w": 2172,
+  "h": 443
+ },
+ "near-m": {
+  "w": 1280,
+  "h": 261
+ },
+ "plane": {
+  "w": 1300,
+  "h": 429
+ },
+ "rail": {
+  "w": 1806,
+  "h": 412
+ },
+ "rail-m": {
+  "w": 1280,
+  "h": 292
  },
  "stone-1": {
-  "w": 291,
-  "h": 860
+  "w": 900,
+  "h": 277
  },
- "stone-1-soft": {
-  "w": 193,
-  "h": 477
+ "stone-1-clay": {
+  "w": 900,
+  "h": 277
  },
  "stone-2": {
-  "w": 348,
-  "h": 860
+  "w": 900,
+  "h": 285
  },
- "stone-2-soft": {
-  "w": 222,
-  "h": 478
+ "stone-2-clay": {
+  "w": 900,
+  "h": 285
  },
  "stone-3": {
-  "w": 506,
-  "h": 860
+  "w": 900,
+  "h": 247
  },
- "stone-3-soft": {
-  "w": 301,
-  "h": 478
+ "stone-3-clay": {
+  "w": 900,
+  "h": 247
  },
  "stone-4": {
-  "w": 530,
-  "h": 860
+  "w": 900,
+  "h": 309
  },
- "stone-4-soft": {
-  "w": 313,
-  "h": 478
+ "stone-4-clay": {
+  "w": 900,
+  "h": 309
  },
  "stone-5": {
-  "w": 674,
-  "h": 860
+  "w": 900,
+  "h": 255
  },
- "stone-5-soft": {
-  "w": 385,
-  "h": 478
+ "stone-5-clay": {
+  "w": 900,
+  "h": 255
  },
  "stone-6": {
-  "w": 860,
-  "h": 801
+  "w": 900,
+  "h": 305
  },
- "stone-6-soft": {
-  "w": 477,
-  "h": 448
+ "stone-6-clay": {
+  "w": 900,
+  "h": 305
  },
  "stone-7": {
-  "w": 770,
-  "h": 860
+  "w": 900,
+  "h": 220
  },
- "stone-7-soft": {
-  "w": 433,
-  "h": 478
+ "stone-7-clay": {
+  "w": 900,
+  "h": 220
  },
- "stone-8": {
-  "w": 834,
-  "h": 860
+ "tower": {
+  "w": 159,
+  "h": 520
  },
- "stone-8-soft": {
-  "w": 465,
-  "h": 478
+ "train": {
+  "w": 2100,
+  "h": 271
  },
  "valley": {
-  "w": 1672,
-  "h": 941
+  "w": 2172,
+  "h": 414
  },
  "valley-m": {
-  "w": 960,
-  "h": 540
- },
- "valley-soft": {
-  "w": 1672,
-  "h": 941
- },
- "world-1": {
-  "w": 1672,
-  "h": 941
- },
- "world-1-m": {
-  "w": 960,
-  "h": 540
- },
- "world-10": {
-  "w": 1672,
-  "h": 941
- },
- "world-10-m": {
-  "w": 960,
-  "h": 540
- },
- "world-2": {
-  "w": 1672,
-  "h": 941
- },
- "world-2-m": {
-  "w": 960,
-  "h": 540
- },
- "world-3": {
-  "w": 1672,
-  "h": 941
- },
- "world-3-m": {
-  "w": 960,
-  "h": 540
- },
- "world-4": {
-  "w": 1672,
-  "h": 941
- },
- "world-4-m": {
-  "w": 960,
-  "h": 540
- },
- "world-5": {
-  "w": 1672,
-  "h": 941
- },
- "world-5-m": {
-  "w": 960,
-  "h": 540
- },
- "world-6": {
-  "w": 1672,
-  "h": 941
- },
- "world-6-m": {
-  "w": 960,
-  "h": 540
- },
- "world-7": {
-  "w": 1672,
-  "h": 941
- },
- "world-7-m": {
-  "w": 960,
-  "h": 540
- },
- "world-8": {
-  "w": 1672,
-  "h": 941
- },
- "world-8-m": {
-  "w": 960,
-  "h": 540
- },
- "world-9": {
-  "w": 1672,
-  "h": 941
- },
- "world-9-m": {
-  "w": 960,
-  "h": 540
+  "w": 1280,
+  "h": 244
  }
 }

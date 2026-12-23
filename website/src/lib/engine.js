@@ -1,6 +1,11 @@
 // One loop for the whole page. Scroll, pointer and time live in a single shared state, and every scene
 // reads from it on the same frame, so the world moves as one thing instead of as separate effects.
+import { gsap } from 'gsap'
+import { SplitText } from 'gsap/SplitText'
 import Lenis from 'lenis'
+
+gsap.registerPlugin(SplitText)
+export { gsap, SplitText }
 
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 export const coarse = matchMedia('(hover: none)').matches
@@ -9,6 +14,7 @@ export const view = {
   w: innerWidth,
   h: innerHeight,
   y: 0, // scroll position
+  speed: 0, // scroll speed in pixels a frame, eased
   px: 0, // pointer, eased, -1..1 from the centre of the window
   py: 0,
   t: 0, // seconds since load
@@ -128,11 +134,15 @@ export function start() {
   addEventListener('resize', measure)
   new ResizeObserver(measure).observe(document.body)
 
-  const t0 = performance.now()
-  const frame = (now) => {
-    lenis?.raf(now)
+  // GSAP's ticker is the one clock: smooth scrolling, tweens and scenes all move on the same frame.
+  let last = scrollY
+  gsap.ticker.lagSmoothing(0)
+  gsap.ticker.add((time) => {
+    lenis?.raf(time * 1000)
     view.y = lenis ? lenis.scroll : scrollY
-    view.t = (now - t0) / 1000
+    view.speed += (view.y - last - view.speed) * 0.12
+    last = view.y
+    view.t = time
     view.px += (tx - view.px) * 0.06
     view.py += (ty - view.py) * 0.06
 
@@ -142,57 +152,36 @@ export function start() {
       if (!on && !s.on) continue // off screen and already settled
       s.on = on
       const travel = Math.max(1, s.height - view.h)
-      s.render({ p: clamp((view.y - s.top) / travel), v: clamp(v), raw: (view.y - s.top) / travel })
+      s.render({ p: clamp((view.y - s.top) / travel), v: clamp(v), on })
     }
-    requestAnimationFrame(frame)
-  }
-  requestAnimationFrame(frame)
+  })
 }
 
 /* ── Small shared behaviours ── */
 
-const small = matchMedia('(max-width: 760px)').matches
-
 /** A file from public/, addressed relative to wherever the site is served from. */
 export const asset = (path) => import.meta.env.BASE_URL + path.replace(/^\//, '')
 
-/** Gives an image its real source (the smaller file on a phone). */
-export function loadImage(img) {
-  if (!img.dataset.src) return
-  img.src = asset((small && img.dataset.srcM) || img.dataset.src)
-  img.removeAttribute('data-src')
+/** Runs `then` once, a little before `el` scrolls into view. */
+export function near(el, then, margin = '100% 0px') {
+  const io = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting) return
+      io.disconnect()
+      then()
+    },
+    { rootMargin: margin },
+  )
+  io.observe(el)
 }
 
-/** Starts loading `data-src` images shortly before they scroll into view. Images marked `data-defer` are left to their scene. */
-export function lazyImages(root = document) {
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        loadImage(entry.target)
-        io.unobserve(entry.target)
-      }
-    },
-    { rootMargin: '120% 0px' },
-  )
-  root.querySelectorAll('img[data-src]:not([data-defer])').forEach((img) => io.observe(img))
-}
-
-/** Text enters once, quietly, when it is properly on screen. */
-export function reveals() {
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue
-        e.target.classList.add('is-in')
-        io.unobserve(e.target)
-      }
-    },
-    { threshold: 0.35, rootMargin: '0px 0px -8% 0px' },
-  )
-  document.querySelectorAll('.reveal').forEach((el) => {
-    const siblings = [...el.parentElement.querySelectorAll(':scope > .reveal')]
-    el.style.setProperty('--i', siblings.indexOf(el))
-    io.observe(el)
-  })
+/** Headings rise line by line out of a mask, once, when they are properly on screen. */
+export async function risingTitles() {
+  if (reduced) return
+  await document.fonts.ready
+  for (const el of document.querySelectorAll('.title, .download .display')) {
+    const split = SplitText.create(el, { type: 'lines', mask: 'lines', linesClass: 'rise' })
+    gsap.set(split.lines, { yPercent: 112 })
+    near(el, () => gsap.to(split.lines, { yPercent: 0, duration: 1.2, stagger: 0.09, ease: 'expo.out', onComplete: () => split.revert() }), '0px 0px -18% 0px')
+  }
 }

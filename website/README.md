@@ -23,69 +23,87 @@ Every URL in the build is relative, so `dist/` works from a domain root or from 
 `main` changes something under `website/` (or when the workflow is run by hand). The app's Release workflow
 ignores changes under `website/`, so updating the site does not publish a new app version.
 
+## The idea
+
+Neurix keeps answering when the internet does not. The page says that with as few words as possible, in one
+world: a linocut print in the app's own ink, paper and clay. **Clay means signal.** It is used for what is
+connected, chosen or pressable, and nowhere else.
+
+Copy stays short: a few words a screen, and the picture does the rest. Keep it general too. The page is for
+anyone with a train, a flight or bad Wi-Fi, not for one place.
+
 ## What is on the page
 
 | Section | What it shows | Real or generated |
 | --- | --- | --- |
-| The climb | The signal meter empties as you scroll up through the cloud; the phone is asked a question and answers | Phone: the app's own rendered chat screen. Landscape, cloud, grass, lights: generated |
-| Models | The eight models as mineral specimens, smallest file first, with depth of field | Names, makers, sizes and "best for" come from the app's catalogue. Stones: generated |
-| Privacy | A tent at night; a lamp of moonlight follows the pointer | Generated (two aligned exposures of one frame) |
-| Themes and characters | The app's ten themes re-light one view; six built-in characters | Phone: live, with the app's real theme colours, greetings and starters. Ten exposures: generated |
-| Also in the app | Store, history search, model manager, characters, character editor, backup | Real screenshots. Objects around the phone: generated |
-| Why it exists | Three sentences quoted from the app's README | Photograph: generated |
-| Download | Links to the GitHub releases page | Photograph: generated |
+| Hero | One line, one button, one phone. The mountain is grey until Neurix answers, then its light warms it | Phone: the app's own chat screen, live. Mountain: generated |
+| Anywhere | One scroll-driven journey: a train, a flight, a desk at home with the Wi-Fi out | Prints: generated. Laptop screen: the real app |
+| Inside | The phone comes apart: app, model, chats, no server | Live screen, CSS 3D |
+| Models | A cairn. Say how much memory you have and the models that are too heavy come off | Catalogue and "our pick" rule are the app's own |
+| App | Six screens in the app's four themes; the landscape is re-inked to match | Real screenshots (phone screenshots on a phone) |
+| Download | Links to the latest GitHub release | Prints: generated |
+
+## The living print
+
+`src/lib/print.js` draws every landscape. The art files hold no colour, only where the surface is carved
+(grey level) and the outline (alpha). A small WebGL shader picks the inks, re-sharpens the carved edges at
+any size, and lights the layers in clay from an emitter: a steady glow, or waves that reach the nearest first. Without WebGL 2 it
+draws the same scene flat.
+
+Scenes describe a frame as a list of layers, back to front, in units where the canvas is 1 high.
 
 ## How the real interface gets here
 
 `tools/capture.mjs` drives Chrome against the app's own dev server (`npm run dev` in the app folder, port
-1420), which runs the UI on its built-in mock backend. It produces:
+1420), which runs the UI on its built-in mock backend. It writes `captures/*.png` and
+`src/app/snapshot.json`: the chat screen's rendered HTML, thinking and answered, plus its CSS. `src/lib/phone.js`
+replays those inside a shadow root, so the phone is the real markup and styles, not a drawing.
 
-- `captures/*.png`: screenshots at 390 x 844, 3x.
-- `src/app/snapshot.json`: the chat screen's rendered HTML and CSS in several states (empty chat for each
-  character, question typed, thinking, answered). `src/lib/phone.js` replays these inside a shadow root, so
-  the phone on the site is the real markup and styles, not a drawing. Themes are applied the way the app
-  applies them, by setting its `--c-*` colour variables.
+`tools/sync-themes.mjs` copies the theme definitions from the app into `src/app/themes.json`. The model
+list in `src/app/models.js` is written by hand from `src-tauri/src/models/catalog.rs`: **update it when the
+catalogue changes.**
 
-`tools/sync-themes.mjs` copies the ten theme definitions from the app into `src/app/themes.json`.
-
-Everything on screen in those captures is the demo data in `tools/seed.mjs`. The chat reply is scripted
-there; it is not model output.
+Everything on screen is the demo data in `tools/seed.mjs`. The replies are scripted, not model output.
 
 ```bash
+node tools/sync-themes.mjs
 npm run capture          # needs the app's dev server on :1420
-npm run images:process   # captures + raw images -> public/img/*.webp
+npm run images:process   # captures + raw art -> public/img/*.webp
 ```
 
-## How the generated images get here
+## How the generated art gets here
 
-`tools/manifest.mjs` holds every prompt, grouped into families that share one art-direction block.
-`tools/generate.mjs` sends each one to its own `codex exec` session, reads the session id from the log and
-copies the PNG out of `~/.codex/generated_images/<session>/` into `assets-raw/`.
+`tools/manifest.mjs` holds every prompt and one shared style. `tools/generate.mjs` sends each one to its own
+`codex exec` session, with a crop of the README banner attached so new pieces match the app's artwork, and
+copies the PNG into `assets-raw/`.
 
 ```bash
-npm run images                     # everything missing, 16 sessions at a time
-npm run images -- valley stone-3   # only these
-npm run images -- --force --c=20
-npm run images:process             # trim, resize, blur twins, WebP, src/img-meta.json
+npm run images                  # everything missing, 16 sessions at a time
+npm run images -- train city    # only these
+npm run images:process          # masks, seamless viaduct, WebP, src/img-meta.json
 ```
 
-`tools/process.py` (Python with Pillow and NumPy) also bakes every blur: each depth-of-field effect on the
-page is a cross-fade between a sharp file and its pre-blurred `-soft` twin, so no filter is ever animated.
-Cloud and bokeh are generated on black and converted to transparency there.
+## Check it
+
+```bash
+npm run build && npm run preview
+npm run check             # the hero's answer, themes, models, reduced motion, overflow at six widths
+npm run check -- --perf   # load size and frame times while scrolling
+```
 
 ## Code map
 
 ```
 index.html            all copy and structure
 src/main.js           wires the scenes together
-src/lib/engine.js     one loop: scroll (Lenis), pointer, time; easing; transform/opacity writers
-src/lib/phone.js      the phone: live snapshot or screenshots
-src/lib/signal.js     the signal meter
+src/lib/engine.js     one clock (GSAP): scroll (Lenis), pointer, time, easing
+src/lib/print.js      the living print
+src/lib/phone.js      the phone
 src/scenes/*.js       one file per section
-src/styles/main.css   all styles, including the phone layout and reduced motion
-src/app/              data taken from the app: snapshot, themes, model catalogue
-tools/                capture, generate, process, plus review helpers (inspect, interact, perf)
+src/styles/main.css   all styles, including narrow screens and reduced motion
+src/app/              data taken from the app: snapshot, themes, models
+tools/                capture, generate, process, plus review helpers (inspect, check)
 ```
 
-Only `transform` and `opacity` are animated. With "reduce motion" on, smooth scrolling, parallax, drift
-and the typed reply are switched off and every state is still reachable.
+With "reduce motion" on, the hero opens on the finished answer, smooth scrolling and drift are off, and every
+state is still reachable.

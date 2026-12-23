@@ -4,9 +4,10 @@
 //   node tools/generate.mjs valley stone-3  only these ids
 //   node tools/generate.mjs --force --c=20  redo, 20 sessions at a time
 //
-// Codex's shell is unusable on this machine, so each prompt tells it to do nothing except call
+// Codex's own shell is unusable on this machine, so each prompt tells it to do nothing except call
 // its built-in image tool. The session id is read from the log and the PNG copied from
-// ~/.codex/generated_images/<session id>/ into assets-raw/.
+// ~/.codex/generated_images/<session id>/ into assets-raw/. An entry's `ref` is attached to its prompt from
+// assets-raw/refs/ (tools/process.py cuts that crop out of docs/readme/banner-dark.webp).
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -39,6 +40,7 @@ function brief(asset) {
   if (asset.steps) {
     return (
       RULES +
+      (asset.alpha ? 'Every image MUST have a genuinely transparent background (real alpha channel). ' : '') +
       `Make exactly ${asset.steps.length} images, in order, with one image_gen call each. STEP 1 is a new image. Every ` +
       'later step is an EDIT of the STEP 1 image (it is already visible in this conversation): keep the camera position, ' +
       'framing, crop, horizon and the outline of every object exactly where they are, and change only what the step says.\n\n' +
@@ -61,7 +63,11 @@ function generate(asset) {
     const started = Date.now()
     const child = spawn(
       'codex',
-      ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '-c', 'model_reasoning_effort="low"', '--color', 'never', '-'],
+      [
+        'exec', '--skip-git-repo-check', '--sandbox', 'read-only', '-c', 'model_reasoning_effort="low"', '--color', 'never',
+        ...(asset.ref ? ['-i', join(RAW, 'refs', `${asset.ref}.png`)] : []),
+        '-',
+      ],
       { cwd: root, windowsHide: true },
     )
     let log = ''

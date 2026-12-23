@@ -10,9 +10,11 @@
     "preview": "vite preview",
     "images": "node tools/generate.mjs",
     "images:process": "python tools/process.py",
-    "capture": "node tools/capture.mjs"
+    "capture": "node tools/capture.mjs",
+    "check": "node tools/check.mjs"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "lenis": "^1.3.26"
   },
   "devDependencies": {
