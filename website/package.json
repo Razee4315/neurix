@@ -6,7 +6,7 @@
   "description": "Marketing site for Neurix. Independent of the app's own build.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node tools/seo.mjs",
     "preview": "vite preview",
     "images": "node tools/generate.mjs",
     "images:process": "python tools/process.py",

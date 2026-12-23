@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- seo:head -->
+    <meta name="theme-color" content="#1c1b1a" />
+    <link rel="icon" type="image/svg+xml" href="/neurix_logo.svg" />
+    <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <link rel="stylesheet" href="/src/styles/page.css" />
+  </head>
+  <body class="page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="page-nav">
+      <a class="brand" href="{{root}}" aria-label="Neurix home">
+        <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+          <rect width="24" height="24" rx="5.4" fill="#262624" />
+          <g transform="translate(4.2 4.2) scale(0.65)">
+            <g fill="#f3efe6">
+              <rect x="4" y="4" width="4.2" height="16" rx="2.1" />
+              <rect x="15.8" y="4" width="4.2" height="16" rx="2.1" />
+            </g>
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#262624" stroke-width="6.4" stroke-linecap="round" />
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#d97757" stroke-width="4.2" stroke-linecap="round" />
+          </g>
+        </svg>
+        <span>Neurix</span>
+      </a>
+      <nav class="nav-links" aria-label="Guides">
+        <!-- seo:guides -->
+      </nav>
+      <a class="btn btn-small" href="{{download}}" target="_blank" rel="noopener">Download</a>
+    </header>
+
+    <main id="main">
+      <section class="intro">
+        <div class="intro-copy">
+          <h1 class="title">Which offline AI app?</h1>
+          <p class="lede">All of these run AI on your own device. They suit different people, so here is the short version.</p>
+        </div>
+      </section>
+
+      <section class="part" data-ground="light" aria-labelledby="table">
+        <h2 id="table">Side by side</h2>
+        <div class="part-body">
+          <table class="wide">
+            <thead><tr><th scope="col">App</th><th scope="col">Windows</th><th scope="col">Android</th><th scope="col">iPhone</th><th scope="col">Open source</th><th scope="col">Best for</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="https://github.com/Razee4315/neurix" target="_blank" rel="noopener">Neurix</a></th><td data-label="Windows"><span class="yes">Yes</span></td><td data-label="Android"><span class="yes">Yes</span></td><td data-label="iPhone"><span class="no">No</span></td><td data-label="Open source"><span class="yes">Yes</span></td><td data-label="Best for">One simple app for PC and phone</td></tr>
+              <tr><th scope="row"><a href="https://lmstudio.ai/" target="_blank" rel="noopener">LM Studio</a></th><td data-label="Windows"><span class="yes">Yes</span></td><td data-label="Android"><span class="no">No</span></td><td data-label="iPhone"><span class="yes">Yes</span></td><td data-label="Open source"><span class="no">No</span></td><td data-label="Best for">Strong PCs and large models</td></tr>
+              <tr><th scope="row"><a href="https://ollama.com/" target="_blank" rel="noopener">Ollama</a></th><td data-label="Windows"><span class="yes">Yes</span></td><td data-label="Android"><span class="no">No</span></td><td data-label="iPhone"><span class="no">No</span></td><td data-label="Open source"><span class="yes">Yes</span></td><td data-label="Best for">Developers</td></tr>
+              <tr><th scope="row"><a href="https://github.com/janhq/jan" target="_blank" rel="noopener">Jan</a></th><td data-label="Windows"><span class="yes">Yes</span></td><td data-label="Android"><span class="no">No</span></td><td data-label="iPhone"><span class="no">No</span></td><td data-label="Open source"><span class="yes">Yes</span></td><td data-label="Best for">Desktops, with more to adjust</td></tr>
+              <tr><th scope="row"><a href="https://github.com/a-ghorbani/pocketpal-ai" target="_blank" rel="noopener">PocketPal AI</a></th><td data-label="Windows"><span class="no">No</span></td><td data-label="Android"><span class="yes">Yes</span></td><td data-label="iPhone"><span class="yes">Yes</span></td><td data-label="Open source"><span class="yes">Yes</span></td><td data-label="Best for">Phones, with voice</td></tr>
+              <tr><th scope="row"><a href="https://github.com/google-ai-edge/gallery" target="_blank" rel="noopener">AI Edge Gallery</a></th><td data-label="Windows"><span class="no">No</span></td><td data-label="Android"><span class="yes">Yes</span></td><td data-label="iPhone"><span class="yes">Yes</span></td><td data-label="Open source"><span class="yes">Yes</span></td><td data-label="Best for">Trying Google’s models</td></tr>
+            </tbody>
+          </table>
+          <p class="note">An official app from the makers, checked on 23 December 2026. Something out of date? <a href="https://github.com/Razee4315/neurix/issues" target="_blank" rel="noopener">Tell us</a>.</p>
+        </div>
+      </section>
+      <section class="part" data-ground="light" aria-labelledby="pick">
+        <h2 id="pick">Which one is for you?</h2>
+        <div class="part-body">
+          <ul class="facts">
+            <li><h3>A PC and an Android phone</h3><p>Neurix. Same app on both, and chats move across with a backup file.</p></li>
+            <li><h3>An iPhone</h3><p>PocketPal AI or AI Edge Gallery. Neurix has no iPhone app.</p></li>
+            <li><h3>A PC with a strong graphics card</h3><p>LM Studio.</p></li>
+            <li><h3>Building your own tools</h3><p>Ollama.</p></li>
+          </ul>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="foot">
+      <nav class="foot-links" aria-label="Site">
+        <a href="{{root}}">Home</a>
+        <!-- seo:guides -->
+      </nav>
+      <nav class="foot-links" aria-label="Project">
+        <a href="https://github.com/Razee4315/neurix" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy policy</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/LICENSE" target="_blank" rel="noopener">MIT licence</a>
+      </nav>
+    </footer>
+  </body>
+</html>

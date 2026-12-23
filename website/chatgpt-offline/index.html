@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- seo:head -->
+    <meta name="theme-color" content="#1c1b1a" />
+    <link rel="icon" type="image/svg+xml" href="/neurix_logo.svg" />
+    <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <link rel="stylesheet" href="/src/styles/page.css" />
+  </head>
+  <body class="page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="page-nav">
+      <a class="brand" href="{{root}}" aria-label="Neurix home">
+        <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+          <rect width="24" height="24" rx="5.4" fill="#262624" />
+          <g transform="translate(4.2 4.2) scale(0.65)">
+            <g fill="#f3efe6">
+              <rect x="4" y="4" width="4.2" height="16" rx="2.1" />
+              <rect x="15.8" y="4" width="4.2" height="16" rx="2.1" />
+            </g>
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#262624" stroke-width="6.4" stroke-linecap="round" />
+            <line x1="6.1" y1="6.1" x2="17.9" y2="17.9" stroke="#d97757" stroke-width="4.2" stroke-linecap="round" />
+          </g>
+        </svg>
+        <span>Neurix</span>
+      </a>
+      <nav class="nav-links" aria-label="Guides">
+        <!-- seo:guides -->
+      </nav>
+      <a class="btn btn-small" href="{{download}}" target="_blank" rel="noopener">Download</a>
+    </header>
+
+    <main id="main">
+      <section class="intro">
+        <div class="intro-copy">
+          <h1 class="title">Can you use ChatGPT offline?</h1>
+          <p class="lede">No. ChatGPT runs on OpenAI’s servers, so it needs the internet. A smaller AI can run on your own phone or PC instead.</p>
+          <div class="actions"><a class="btn" href="{{download}}" target="_blank" rel="noopener">Get Neurix free</a></div>
+        </div>
+      </section>
+
+      <section class="part" data-ground="light" aria-labelledby="versus">
+        <h2 id="versus">Side by side</h2>
+        <div class="part-body">
+          <table>
+            <thead><tr><th scope="col"><span class="hush">Feature</span></th><th scope="col">ChatGPT</th><th scope="col">Neurix</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Works offline</th><td data-label="ChatGPT"><span class="no">No</span></td><td data-label="Neurix"><span class="yes">Yes</span></td></tr>
+              <tr><th scope="row">Runs on</th><td data-label="ChatGPT">OpenAI’s servers</td><td data-label="Neurix">Your own device</td></tr>
+              <tr><th scope="row">Price</th><td data-label="ChatGPT">Free and paid plans</td><td data-label="Neurix">Free</td></tr>
+              <tr><th scope="row">Hard questions</th><td data-label="ChatGPT">Stronger</td><td data-label="Neurix">Weaker</td></tr>
+              <tr><th scope="row">Today’s news</th><td data-label="ChatGPT">Yes, it can search</td><td data-label="Neurix">No</td></tr>
+              <tr><th scope="row">Pictures and voice</th><td data-label="ChatGPT">Yes</td><td data-label="Neurix">No</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="part" data-ground="light" aria-labelledby="use">
+        <h2 id="use">When to use which</h2>
+        <div class="part-body">
+          <ul class="facts">
+            <li><h3>ChatGPT</h3><p>Hard questions, when you are online.</p></li>
+            <li><h3>Neurix</h3><p>No signal, or something you would rather keep private.</p></li>
+            <li><h3>OpenAI’s open model</h3><p><a href="https://openai.com/index/introducing-gpt-oss/" target="_blank" rel="noopener">gpt-oss-20b</a> also runs offline. It needs about 16 GB of memory, so it suits a strong PC.</p></li>
+          </ul>
+        </div>
+      </section>
+      <section class="part" data-ground="light" aria-labelledby="start">
+        <h2 id="start">Try it</h2>
+        <div class="part-body">
+          <ol class="steps">
+            <li><h3>Get the app</h3><p>For <a href="{{root}}android/">Android</a> or <a href="{{root}}windows/">Windows</a>.</p></li>
+            <li><h3>Download a model</h3><p>Once, over Wi-Fi. The smallest is 640 MB.</p></li>
+            <li><h3>Go offline</h3><p>Turn on airplane mode and ask it something.</p></li>
+          </ol>
+        </div>
+      </section>
+      <p class="small" data-ground="light">ChatGPT is a trademark of OpenAI. Neurix is not connected to OpenAI.</p>
+
+    </main>
+
+    <footer class="foot">
+      <nav class="foot-links" aria-label="Site">
+        <a href="{{root}}">Home</a>
+        <!-- seo:guides -->
+      </nav>
+      <nav class="foot-links" aria-label="Project">
+        <a href="https://github.com/Razee4315/neurix" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy policy</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/Razee4315/neurix/blob/main/LICENSE" target="_blank" rel="noopener">MIT licence</a>
+      </nav>
+    </footer>
+  </body>
+</html>

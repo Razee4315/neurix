@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
+import { pages } from '../seo/pages.js'
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 // The path is given without slashes (Git Bash rewrites arguments that look like absolute paths).
@@ -40,6 +41,7 @@ for (let y = 0; y <= height; y += 700) {
   await new Promise((r) => setTimeout(r, 220))
 }
 await new Promise((r) => setTimeout(r, 1500))
+for (const { path } of pages.slice(1)) await page.goto(url + path, { waitUntil: 'networkidle0' })
 const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))
 console.log(`${url}\n${ok} responses ok, ${bad.length} bad, fonts loaded: ${fonts.join(', ')}`)
 if (bad.length) console.log(bad.join('\n'))

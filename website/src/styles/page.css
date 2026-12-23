@@ -1,0 +1,124 @@
+/* The reading pages: Android, Windows, Models, Compare. Same ink, paper and clay, no motion and no script. */
+
+.page-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2.6vw, 2.5rem);
+  padding: clamp(0.85rem, 1.5vw, 1.35rem) var(--gutter);
+}
+.page [aria-current='page'] { color: var(--clay); }
+
+/* ── Opening: one line, one sentence, one button ──────────────────────── */
+
+.intro {
+  display: grid;
+  align-items: center;
+  gap: clamp(2.5rem, 6vw, 6rem);
+  padding: clamp(3.5rem, 9vw, 8.5rem) var(--gutter) clamp(4rem, 10vw, 9rem);
+}
+.intro.has-pic {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-block: clamp(3rem, 6vw, 6rem) 0;
+  overflow: hidden;
+}
+.intro-copy {
+  display: grid;
+  justify-items: start;
+  gap: clamp(1.25rem, 2.4vw, 2.1rem);
+}
+.has-pic .intro-copy { padding-bottom: clamp(3rem, 6vw, 6rem); }
+.intro .title { max-width: 9em; }
+.intro .lede { max-width: 27em; color: var(--ash); }
+.intro img { height: auto; }
+.intro-phone {
+  justify-self: center;
+  align-self: start;
+  width: min(100%, 330px);
+  margin-bottom: -190px;
+  border-radius: 38px;
+  box-shadow: 0 0 0 8px #0c0b0b, 0 0 0 10px #3b3835;
+}
+.intro-window {
+  align-self: end;
+  width: 138%;
+  max-width: none;
+  border-radius: 10px 0 0 0;
+  box-shadow: 0 0 0 1px #3b3835;
+}
+
+/* ── Sections: the name on the left, the answer on the right ──────────── */
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+  padding: clamp(3.5rem, 7vw, 6.5rem) var(--gutter);
+  background: var(--paper);
+  color: var(--ink);
+}
+.part + .part { padding-top: 0; }
+.part h2 {
+  font-family: var(--head);
+  font-stretch: 80%;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 2.9vw, 2.9rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+.part h3 { font-size: 1.1875rem; font-weight: 650; line-height: 1.35; }
+.part p { color: var(--umber); font-size: 1.0625rem; max-width: 34em; text-wrap: pretty; }
+.part-body a { text-underline-offset: 0.25em; text-decoration-thickness: 1.5px; }
+.part-body a:hover { color: #a8452a; }
+
+.steps,
+.facts {
+  display: grid;
+  gap: 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps { counter-reset: step; }
+.steps li,
+.facts li { display: grid; align-content: start; gap: 0.3rem; }
+.steps li { grid-template-columns: 2.75rem 1fr; }
+.steps li::before {
+  content: counter(step);
+  counter-increment: step;
+  grid-row: span 2;
+  font-family: var(--head);
+  font-stretch: 80%;
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+.facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2.25rem 3rem; }
+
+table { width: 100%; border-collapse: collapse; font-size: 1.0625rem; }
+th, td { padding: 1.05rem 1.25rem 1.05rem 0; text-align: left; vertical-align: baseline; }
+tr > :last-child { padding-right: 0; }
+thead th { padding-top: 0; font-size: 0.9375rem; font-weight: 500; color: var(--umber); }
+tbody tr { border-top: 1px solid #d5cebf; }
+tbody th { font-weight: 650; }
+td { color: var(--umber); font-variant-numeric: tabular-nums; }
+.yes { color: var(--ink); font-weight: 650; }
+.note { margin-top: 1.5rem; }
+.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.small { padding: 0 var(--gutter) 3rem; background: var(--paper); color: var(--umber); font-size: 0.9375rem; }
+
+@media (max-width: 860px) {
+  .page-nav .brand { margin-right: auto; }
+  .intro.has-pic { grid-template-columns: minmax(0, 1fr); }
+  .has-pic .intro-copy { padding-bottom: 0; }
+  .intro-phone { width: min(72%, 290px); }
+  .intro-window { width: 150%; }
+  .part { grid-template-columns: minmax(0, 1fr); }
+
+  /* Wide tables become a list, one block for each row. */
+  .part table:has(td[data-label]) thead { display: none; }
+  .part table:has(td[data-label]) tr { display: grid; gap: 0.4rem; padding: 1.35rem 0; }
+  .part table:has(td[data-label]) :is(th, td) { padding: 0; }
+  .part table:has(td[data-label]) tbody th { font-size: 1.1875rem; }
+  .part td[data-label] { display: grid; grid-template-columns: 8rem 1fr; }
+  .part td[data-label]::before { content: attr(data-label); }
+}

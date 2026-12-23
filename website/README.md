@@ -83,6 +83,18 @@ npm run images -- train city    # only these
 npm run images:process          # masks, seamless viaduct, WebP, src/img-meta.json
 ```
 
+## Being found in search
+
+`seo/pages.js` lists every page with its title, description and the date its words last changed. The build
+(`seo/plugin.js`) turns that into head tags, structured data, the shared menus, the model tables and
+`sitemap.xml`, then `tools/seo.mjs` checks the result and fails the build if something is missing.
+
+To add a page: make `<name>/index.html` from an existing one, list it in `seo/pages.js`, and after it is live
+ask for it to be indexed in Google Search Console. GitHub Pages only reads `robots.txt` at the domain root,
+so the sitemap is listed there, in the `razee4315.github.io` repository.
+
+`node tools/og.mjs` retakes the share picture, `public/og.jpg`, from the home page.
+
 ## Check it
 
 ```bash
