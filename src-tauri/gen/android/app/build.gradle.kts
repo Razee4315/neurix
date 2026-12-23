@@ -33,6 +33,8 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        // The app is in English; leave out the libraries' other languages.
+        resourceConfigurations += "en"
     }
 
     signingConfigs {

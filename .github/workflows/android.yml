@@ -173,6 +173,14 @@ jobs:
           KEYSTORE="src-tauri/gen/android/app/neurix-release.keystore"
 
           if [ -n "$AAB" ]; then
+            # The R8 map is 1.5 MB and only needed to read a crash report, so it
+            # is kept beside the build instead of inside the bundle. The old
+            # signature goes too: the bundle is signed afresh below.
+            MAP=BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map
+            mkdir -p android-map
+            unzip -p "$AAB" "$MAP" > android-map/mapping.txt
+            zip -q -d "$AAB" "$MAP" 'META-INF/*'
+
             echo "Signing AAB: $AAB"
             jarsigner -keystore "$KEYSTORE" \
               -storepass "$ANDROID_STORE_PASSWORD" \
@@ -226,6 +234,14 @@ jobs:
           path: android-out/*
           retention-days: 14
           if-no-files-found: error
+
+      - name: Keep the R8 map for reading crash reports
+        if: steps.android-check.outputs.ready == 'true' && hashFiles('android-map/mapping.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: neurix-android-map-${{ steps.outputs.outputs.version }}
+          path: android-map/mapping.txt
+          retention-days: 90
 
       - name: Upload to the GitHub release
         if: steps.android-check.outputs.ready == 'true' && inputs.release_version != ''

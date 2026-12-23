@@ -23,6 +23,7 @@ A calmer, plainer interface: fewer words, fewer boxes, no jargon on the way in.
 
 ### Android
 - No background service and no notifications, so the app asks for fewer permissions
+- A smaller download: fonts are packed once instead of three times
 - The screen stays on while a model downloads. If you leave the app, the download carries on when you come back
 
 ### Fixes
