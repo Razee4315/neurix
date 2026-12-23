@@ -87,8 +87,6 @@ export function seo() {
             return fits(sizes)
           })
           .replace('<!-- seo:catalogue -->', catalogue)
-          .replaceAll('{{root}}', root)
-          .replaceAll('{{download}}', site.download)
       },
     },
     generateBundle() {
