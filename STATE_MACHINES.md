@@ -110,7 +110,8 @@ stateDiagram-v2
   downloading --> failed: NATIVE Failed / REJECTED
   verifying --> finished: NATIVE Finished
   verifying --> failed: NATIVE Failed
-  paused --> checking: START (resume) / WIFI_BACK (wifi-lost, wifi-blocked)
+  downloading --> paused: NATIVE Failed / REJECTED after APP_HIDDEN (reason away)
+  paused --> checking: START (resume) / WIFI_BACK (wifi-lost, wifi-blocked) / APP_VISIBLE (away)
   failed --> checking: START (retry)
   checking --> [*]: CANCEL
   downloading --> [*]: CANCEL
@@ -134,6 +135,11 @@ stateDiagram-v2
   on `Started` or `Progress` while `pausing`, the provider sends it again,
   once per attempt. The provider re-checks WiFi right before the native
   call, so WiFi dropping during the checks pauses instead of failing.
+- On a phone, `APP_HIDDEN` marks a running transfer (`wasAway`): Android soon
+  stops an app it cannot see. If that transfer then breaks, it is paused with
+  reason `away` and starts again on `APP_VISIBLE`, which the provider also
+  sends when the break is only reported once the app is back. The new attempt
+  is not marked, so a transfer that breaks again is a real failure.
 - `attempt` numbers are unique across the session. The pre-flight checks and
   every native event carry theirs, so a cancelled or superseded attempt can
   never move a newer one. A native download that starts after its entry was
@@ -262,5 +268,5 @@ These hold state but are simple and correct; they need no machine.
 | `MyModelsPage`, `ModelStorePage`, `ChatHistoryPage` fetch status | Already `"loading" \| "ready" \| "error"`; history guards with a request id. |
 | `AddModelPage.tsx` | Already a tagged `status` union. |
 | `utils/connectors.ts` Gmail `signedIn` | Mirrors the in-memory password; both are always set together. |
-| Android keep-alive (`androidBridge.ts`, `DownloadService.kt`) | Derived from "is anything transferring"; capped at 6 h. |
+| Android screen-on (`androidBridge.ts`, `ScreenBridge.kt`) | Derived from "is anything transferring"; ends when the app is left. |
 | `ChatPage.tsx` conversation opening, `SplashScreen.tsx` boot routing | One-shot effects with guards. |

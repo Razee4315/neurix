@@ -6,7 +6,6 @@ import { LoadingOverlay } from "@/components/ui/LoadingOverlay";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { useAppContext } from "@/context/AppContext";
 import { useDownloads } from "@/context/DownloadContext";
-import { canDownloadInBackground } from "@/services/androidBridge";
 import type { ModelInfo } from "@/services/types";
 import { alpha } from "@/theme/alpha";
 import { tokens } from "@/theme/tokens";
@@ -250,11 +249,9 @@ export function DownloadingPage() {
 							? `${dl.error} It starts by itself on WiFi.`
 							: dl.error
 						: status === "downloading"
-							? canDownloadInBackground()
-								? "You can switch apps or lock the screen."
-								: isMobile()
-									? "Keep Neurix open. If it stops, it picks up where it left off."
-									: "You can keep using Neurix meanwhile."
+							? isMobile()
+								? "Keep Neurix open. If you leave, it carries on when you come back."
+								: "You can keep using Neurix meanwhile."
 							: status === "paused"
 								? "Your progress is saved."
 								: status === "verifying"

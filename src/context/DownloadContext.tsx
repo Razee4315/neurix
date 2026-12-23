@@ -1,5 +1,5 @@
 import { modelService, notificationService, settingsService } from "@/services";
-import { keepAliveForDownload, releaseDownloadKeepAlive } from "@/services/androidBridge";
+import { keepScreenOn } from "@/services/androidBridge";
 import type { DownloadEvent, ModelInfo } from "@/services/types";
 import { isMobile } from "@/utils/platform";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
 	downloadsReducer,
 	initialDownloads,
 	isNativeRunning,
+	stoppedWhileAway,
 	toDownloadState,
 	toLaunch,
 } from "./downloadMachine";
@@ -164,6 +165,9 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 				}
 				const next = dispatch({ type: "NATIVE", modelId, attempt, event }).entries[modelId];
 				const sameAttempt = next?.attempt === attempt;
+				// The phone cut this transfer while the app was away, and only says
+				// so now that it is back: carry straight on.
+				if (sameAttempt && stoppedWhileAway(next.phase) && !document.hidden) dispatch({ type: "APP_VISIBLE" });
 				// A pause sent before the backend had registered this download was
 				// lost: the transfer is still going. Send it again, once.
 				if (
@@ -207,6 +211,7 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 			const confirmed = isOnWifi() || !!entry()?.allowMobileData;
 			modelService.downloadModel(modelId, confirmed, handleEvent).catch((err) => {
 				dispatch({ type: "REJECTED", modelId, attempt, error: String(err) });
+				if (!document.hidden) dispatch({ type: "APP_VISIBLE" });
 			});
 		},
 		[dispatch, bumpInstalled],
@@ -338,22 +343,27 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 		};
 	}, [dispatch]);
 
+	// A phone soon stops an app it cannot see. Note when that may have cut a
+	// transfer, and pick it up again when the app is back on screen.
+	useEffect(() => {
+		if (!isMobile()) return;
+		const onVisibility = () => dispatch({ type: document.hidden ? "APP_HIDDEN" : "APP_VISIBLE" });
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => document.removeEventListener("visibilitychange", onVisibility);
+	}, [dispatch]);
+
 	const downloads = useMemo(() => {
 		const view: Record<string, DownloadState> = {};
 		for (const [id, entry] of Object.entries(machine.entries)) view[id] = toDownloadState(entry);
 		return view;
 	}, [machine]);
 
-	// Keep the app alive in the background for as long as something is
-	// actually transferring (Android only; a no-op elsewhere).
-	const transferring = Object.values(downloads).find(
+	// The phone does not lock itself while something is transferring
+	// (Android only; a no-op elsewhere).
+	const transferring = Object.values(downloads).some(
 		(d) => d.status === "downloading" || d.status === "verifying",
 	);
-	const transferringName = transferring?.modelName ?? null;
-	useEffect(() => {
-		if (transferringName) keepAliveForDownload(transferringName);
-		else releaseDownloadKeepAlive();
-	}, [transferringName]);
+	useEffect(() => keepScreenOn(transferring), [transferring]);
 
 	const value = useMemo<DownloadContextValue>(
 		() => ({

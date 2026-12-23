@@ -21,6 +21,8 @@ export type PauseReason =
 	| "wifi-blocked"
 	/** WiFi dropped mid-transfer; it resumes on its own when WiFi returns. */
 	| "wifi-lost"
+	/** The phone stopped the app while it was out of sight; it resumes when the app is back. */
+	| "away"
 	/** Left over from an earlier session, or stopped by the system. */
 	| "interrupted";
 
@@ -53,6 +55,8 @@ export interface DownloadEntry {
 	speedBps: number;
 	/** The user agreed to download this one off WiFi; the rule is not applied again. */
 	allowMobileData: boolean;
+	/** The app went out of sight during this attempt, so the phone may have cut the transfer. */
+	wasAway?: boolean;
 }
 
 export interface DownloadsState {
@@ -96,6 +100,10 @@ export type DownloadAction =
 	 * WiFi (lost mid-transfer, or blocked before it began) starts again.
 	 */
 	| { type: "WIFI_BACK" }
+	/** The app went out of sight (phones only: a computer keeps downloading). */
+	| { type: "APP_HIDDEN" }
+	/** The app is on screen: whatever the phone stopped meanwhile starts again. */
+	| { type: "APP_VISIBLE" }
 	/** Stop and forget (the provider deletes the partial file). */
 	| { type: "CANCEL"; modelId: string }
 	/** Forget a finished or failed entry without touching files. */
@@ -111,6 +119,11 @@ export function isNativeRunning(phase: DownloadPhase): boolean {
 /** Paused only by WiFi: it starts again on its own when WiFi is back. */
 function pausedForWifi(phase: DownloadPhase): boolean {
 	return phase.kind === "paused" && (phase.reason === "wifi-lost" || phase.reason === "wifi-blocked");
+}
+
+/** Stopped by the phone while the app was out of sight. */
+export function stoppedWhileAway(phase: DownloadPhase): boolean {
+	return phase.kind === "paused" && phase.reason === "away";
 }
 
 /** Waiting for WiFi to come back to resume on its own. */
@@ -138,13 +151,22 @@ function drop(state: DownloadsState, modelId: string): DownloadsState {
 /** A fresh attempt for an entry: back to the checks, with a new number. */
 function restart(state: DownloadsState, entry: DownloadEntry): DownloadsState {
 	const attempt = state.seq + 1;
-	return put({ ...state, seq: attempt }, { ...entry, attempt, phase: { kind: "checking" }, speedBps: 0 });
+	return put({ ...state, seq: attempt }, { ...entry, attempt, phase: { kind: "checking" }, speedBps: 0, wasAway: false });
 }
 
 /** The entry this action is about, if it still belongs to `attempt`. */
 function current(state: DownloadsState, modelId: string, attempt: number): DownloadEntry | null {
 	const entry = state.entries[modelId];
 	return entry && entry.attempt === attempt ? entry : null;
+}
+
+/**
+ * The transfer broke after the app was out of sight: the phone cut it, so it
+ * is paused, not failed. The next attempt starts with a clean slate, so a
+ * transfer that breaks again on its own is reported as the failure it is.
+ */
+function cutWhileAway(entry: DownloadEntry): DownloadEntry {
+	return { ...entry, speedBps: 0, phase: { kind: "paused", reason: "away" } };
 }
 
 function onNative(state: DownloadsState, entry: DownloadEntry, event: DownloadEvent): DownloadsState {
@@ -180,6 +202,7 @@ function onNative(state: DownloadsState, entry: DownloadEntry, event: DownloadEv
 			if (!verifying && phase.kind === "pausing" && phase.reason === "wifi-lost") {
 				return put(state, { ...entry, speedBps: 0, phase: { kind: "paused", reason: "wifi-lost", message: MESSAGES.wifiLost } });
 			}
+			if (phase.kind === "downloading" && entry.wasAway) return put(state, cutWhileAway(entry));
 			return put(state, {
 				...entry,
 				speedBps: 0,
@@ -266,6 +289,7 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 			const entry = current(state, action.modelId, action.attempt);
 			// A Failed event may already have said why; keep the specific reason.
 			if (!entry || !isNativeRunning(entry.phase)) return state;
+			if (entry.phase.kind === "downloading" && entry.wasAway) return put(state, cutWhileAway(entry));
 			return put(state, { ...entry, speedBps: 0, phase: { kind: "failed", error: action.error } });
 		}
 
@@ -312,6 +336,22 @@ export function downloadsReducer(state: DownloadsState, action: DownloadAction):
 				else if (phase.kind === "pausing" && phase.reason === "wifi-lost" && !phase.resume) {
 					next = put(next, { ...entry, phase: { ...phase, resume: true } });
 				}
+			}
+			return next;
+		}
+
+		case "APP_HIDDEN": {
+			let next = state;
+			for (const entry of Object.values(state.entries)) {
+				if (entry.phase.kind === "downloading" && !entry.wasAway) next = put(next, { ...entry, wasAway: true });
+			}
+			return next;
+		}
+
+		case "APP_VISIBLE": {
+			let next = state;
+			for (const entry of Object.values(state.entries)) {
+				if (stoppedWhileAway(entry.phase)) next = restart(next, entry);
 			}
 			return next;
 		}

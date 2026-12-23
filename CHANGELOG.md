@@ -21,6 +21,10 @@ A calmer, plainer interface: fewer words, fewer boxes, no jargon on the way in.
 - Plain words: "Offline mode" for Air-Gap, "Neurix" for the default character; precision codes appear only in details
 - The memory counter in the message box appears once the chat is half full
 
+### Android
+- No background service and no notifications, so the app asks for fewer permissions
+- The screen stays on while a model downloads. If you leave the app, the download carries on when you come back
+
 ### Fixes
 - The mountain paintings, which stayed dark in the light theme, are gone
 

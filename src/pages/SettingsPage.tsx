@@ -434,7 +434,8 @@ export function SettingsPage() {
 				{flag("save_history", "Save chats", "On this device only")}
 				{pref("showStarters", "Suggestions", "Ideas on a new chat")}
 				{pref("friendsLearn", "Friends remember", "What you tell them, on this device")}
-				{pref("notifyReplies", "Tell me when it's ready", "A notification, without the reply")}
+				{/* The phone app sends no notifications. */}
+				{!phone && pref("notifyReplies", "Tell me when it's ready", "A notification, without the reply")}
 				{pref("autoCopy", "Copy replies", "Straight to the clipboard")}
 				{/* Touch keyboards always add a line on Enter, so this is desktop only. */}
 				{!phone &&

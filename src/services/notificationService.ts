@@ -1,5 +1,6 @@
+import { isMobile } from "@/utils/platform";
 import {
-	isPermissionGranted,
+	isPermissionGranted as pluginPermissionGranted,
 	requestPermission,
 	sendNotification,
 	createChannel,
@@ -8,11 +9,20 @@ import {
 	Visibility,
 } from "@tauri-apps/plugin-notification";
 
+/**
+ * System notifications, on the computer only. The phone app has none: it asks
+ * for no notification permission (see AndroidManifest.xml), and every
+ * function here is a no-op there.
+ */
+async function isPermissionGranted(): Promise<boolean> {
+	return !isMobile() && (await pluginPermissionGranted());
+}
+
 let channelsCreated = false;
 
 /** Create Android notification channels (required on Android 8+). Call once at app startup. */
 async function ensureChannels(): Promise<void> {
-	if (channelsCreated) return;
+	if (channelsCreated || isMobile()) return;
 	try {
 		await createChannel({
 			id: "downloads",
@@ -47,6 +57,7 @@ export async function isGranted(): Promise<boolean> {
 
 /** Request notification permission from the user. Returns true if granted. */
 export async function requestNotificationPermission(): Promise<boolean> {
+	if (isMobile()) return false;
 	try {
 		const already = await isPermissionGranted();
 		if (already) return true;
@@ -169,6 +180,7 @@ export async function notifyDownloadFailed(
 /** Clear the ongoing download notification (e.g. when user cancels). */
 export async function clearDownloadNotification(): Promise<void> {
 	lastNotifiedPercent = -1;
+	if (isMobile()) return;
 	try {
 		await removeActive([{ id: DOWNLOAD_NOTIFICATION_ID }]);
 	} catch {

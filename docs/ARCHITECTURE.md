@@ -200,11 +200,12 @@ A finished download is verified before it is installed: size, GGUF magic
 bytes, and SHA-256 against the checksum pinned in the catalog (older
 catalog entries fall back to the hash HuggingFace sends in its headers).
 
-On Android a foreground service (`DownloadService.kt`) keeps the process
-alive while a download runs, so it continues with the app in the
-background. The service does no work itself; the download is the same
-Rust code. The web layer starts and stops it through a small JavaScript
-interface, `window.NeurixAndroid`.
+On Android nothing runs in the background. The screen stays on while a
+download runs (`ScreenBridge.kt`, reached as `window.NeurixScreen`), and a
+download the phone cut off while the app was away carries on by itself when
+the app is opened again. There is deliberately no foreground service: Google
+Play asks for a declaration and a video for one. The phone app sends no
+notifications either, and asks for no permission to.
 
 ## Theming
 

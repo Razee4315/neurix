@@ -348,3 +348,62 @@ describe("download machine: fixed bugs", () => {
 		expect(view(s)).toMatchObject({ status: "failed", error: err });
 	});
 });
+
+describe("download machine: leaving the app on a phone", () => {
+	const broken: DownloadEvent = { event: "Failed", data: { error: "Download interrupted. Check your network and resume." } };
+
+	/** A transfer with 400 of 1000 bytes, during which the app went out of sight. */
+	function left(): DownloadsState {
+		let s = downloading();
+		s = downloadsReducer(s, native(s, { event: "Progress", data: { bytes_downloaded: 400, total_bytes: 1000, speed_bps: 5 } }));
+		return downloadsReducer(s, { type: "APP_HIDDEN" });
+	}
+
+	it("a transfer cut while away is paused, keeps its bytes, and carries on when the app is back", () => {
+		let s = left();
+		s = downloadsReducer(s, native(s, broken));
+		expect(view(s)).toMatchObject({ status: "paused", downloadedBytes: 400 });
+		const before = entry(s).attempt;
+		s = downloadsReducer(s, { type: "APP_VISIBLE" });
+		expect(entry(s)).toMatchObject({ phase: { kind: "checking" }, downloadedBytes: 400 });
+		expect(entry(s).attempt).not.toBe(before);
+	});
+
+	it("a rejected native call counts as cut, too", () => {
+		let s = left();
+		s = downloadsReducer(s, { type: "REJECTED", modelId: "m1", attempt: entry(s).attempt, error: "gone" });
+		expect(entry(s).phase).toEqual({ kind: "paused", reason: "away" });
+	});
+
+	it("a transfer that survived is left alone", () => {
+		const s = left();
+		expect(downloadsReducer(s, { type: "APP_VISIBLE" })).toBe(s);
+	});
+
+	it("breaking again without leaving is a real failure, so it cannot retry forever", () => {
+		let s = left();
+		s = downloadsReducer(s, native(s, broken));
+		s = downloadsReducer(s, { type: "APP_VISIBLE" });
+		s = downloadsReducer(s, { type: "CHECKS_PASSED", modelId: "m1", attempt: entry(s).attempt });
+		s = downloadsReducer(s, native(s, broken));
+		expect(view(s).status).toBe("failed");
+	});
+
+	it("does not restart what the user paused, or a file that failed its checks", () => {
+		let s = left();
+		s = downloadsReducer(s, { type: "PAUSE", modelId: "m1" });
+		s = downloadsReducer(s, native(s, { event: "Cancelled" }));
+		expect(downloadsReducer(s, { type: "APP_VISIBLE" })).toBe(s);
+
+		s = left();
+		s = downloadsReducer(s, native(s, { event: "Verifying" }));
+		s = downloadsReducer(s, native(s, { event: "Failed", data: { error: "corrupt" } }));
+		expect(view(s)).toMatchObject({ status: "failed", error: "corrupt" });
+	});
+
+	it("hiding the app twice, or with nothing running, changes nothing", () => {
+		const s = left();
+		expect(downloadsReducer(s, { type: "APP_HIDDEN" })).toBe(s);
+		expect(downloadsReducer(initialDownloads, { type: "APP_HIDDEN" })).toBe(initialDownloads);
+	});
+});
